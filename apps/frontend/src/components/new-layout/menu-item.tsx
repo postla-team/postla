@@ -14,17 +14,24 @@ export const MenuItem: FC<{ label: string; icon: ReactNode; path: string; onClic
   const isActive = currentPath.indexOf(path) === 0;
 
   const className = clsx(
-    'group w-full min-w-0 minCustom:h-[54px] custom:h-[44px] minCustom:py-[8px] custom:py-[4px] px-0 minCustom:gap-[4px] custom:gap-[2px] flex flex-col font-[600] items-center justify-center rounded-[12px] hover:text-textItemFocused hover:bg-boxFocused transition-colors',
-    isActive ? 'text-textItemFocused bg-boxFocused' : 'text-textItemBlur'
+    'group relative w-full min-w-0 h-[38px] px-[12px] gap-[11px] flex flex-row items-center justify-start rounded-[10px] text-[13.5px] transition-colors',
+    isActive
+      ? 'text-textItemFocused bg-boxFocused font-[600]'
+      : 'text-textItemBlur font-[500] hover:text-newTextColor hover:bg-boxHover'
   );
 
   const inner = (
     <>
-      <div className="custom:scale-90 transition-transform">{icon}</div>
-      {/* one line, a long label (a translation) ends with … rather than
-          widening the menu, the full name is in the title. shrink-0: the
-          truncate overflow would otherwise let flex squash it on short screens */}
-      <div className="w-full shrink-0 truncate custom:text-[9px] minCustom:text-[10px] leading-[1.1] text-center">
+      {isActive && (
+        <span
+          aria-hidden="true"
+          className="w-[3px] h-[18px] rounded-full bg-btnPrimary absolute start-0"
+        />
+      )}
+      <div className="w-[20px] h-[20px] shrink-0 flex items-center justify-center [&>svg]:w-[18px] [&>svg]:h-[18px]">
+        {icon}
+      </div>
+      <div className="flex-1 min-w-0 truncate text-start leading-tight">
         {label}
       </div>
     </>

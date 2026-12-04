@@ -1,7 +1,7 @@
 'use client';
 
 import React, { ReactNode, useCallback, useEffect, useState } from 'react';
-import { Logo } from '@gitroom/frontend/components/new-layout/logo';
+import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 const ModeComponent = dynamic(
   () => import('@gitroom/frontend/components/layout/mode.component'),
@@ -100,7 +100,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
             <ContinueProvider />
             <div
               className={clsx(
-                'flex flex-col min-h-screen min-w-screen text-newTextColor p-[12px] mobile:p-[8px] mobile:pb-[80px]',
+                'flex flex-col min-h-screen w-full bg-newBgColor text-newTextColor mobile:pb-[80px]',
                 jakartaSans.className
               )}
             >
@@ -110,7 +110,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
               ) : (
                 <>
                   <AnnouncementBanner />
-                  <div className="flex-1 flex gap-[8px] mobile:gap-0">
+                  <div className="flex-1 flex min-w-0">
                     <Support />
                     {menuOpen && (
                       <div
@@ -118,9 +118,9 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                         onClick={() => setMenuOpen(false)}
                       />
                     )}
-                    <div
+                    <aside
                       className={clsx(
-                        'flex flex-col bg-newBgColorInner w-[80px] rounded-[12px] mobile:fixed mobile:top-0 mobile:bottom-0 mobile:start-0 mobile:z-[491] mobile:rounded-none mobile:overflow-y-auto mobile:overflow-x-hidden',
+                        'flex flex-col bg-newBgColorInner border-e border-newBorder w-[224px] shrink-0 mobile:fixed mobile:inset-y-0 mobile:start-0 mobile:z-[491] mobile:w-[248px] mobile:overflow-y-auto mobile:overflow-x-hidden',
                         !menuOpen && 'mobile:hidden'
                       )}
                       onClick={() => setMenuOpen(false)}
@@ -128,21 +128,21 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                       <div
                         id="left-menu"
                         className={clsx(
-                          'fixed h-full w-[64px] start-[20px] flex flex-1 top-0 mobile:static mobile:h-auto mobile:min-h-full mobile:mx-auto',
-                          user?.admin && 'pt-[52px] max-h-[1000px]:w-[500px]'
+                          'sticky top-0 h-screen flex flex-col px-[12px] py-[16px] mobile:static mobile:h-auto mobile:min-h-full',
+                          user?.admin && 'pt-[56px]'
                         )}
                       >
-                        <div className="flex flex-col h-full gap-[32px] mobile:gap-[16px] flex-1 min-w-0 pt-[12px] pb-[20px] mobile:pb-[12px]">
-                          <div className="flex justify-center">
-                            <Logo />
+                        <div className="flex flex-col h-full flex-1 min-w-0">
+                          <div className="px-[10px] pb-[16px] mb-[12px] border-b border-newBorder flex items-center text-newTextColor">
+                            <LogoTextComponent />
                           </div>
                           <TopMenu />
                         </div>
                       </div>
-                    </div>
-                    <div className="flex-1 min-w-0 bg-newBgLineColor rounded-[12px] overflow-hidden flex flex-col gap-[1px] blurMe">
+                    </aside>
+                    <div className="flex-1 min-w-0 flex flex-col bg-newBgColorInner blurMe">
                       {/* relative: the notifications popup spans this bar on phones */}
-                      <div className="relative flex bg-newBgColorInner h-[80px] mobile:h-[64px] px-[20px] mobile:px-[12px] gap-[12px] items-center">
+                      <div className="relative sticky top-0 z-[40] flex bg-newBgColorInner/95 backdrop-blur-sm border-b border-newBorder h-[60px] px-[24px] mobile:px-[14px] gap-[12px] items-center">
                         <button
                           className="hidden mobile:flex items-center justify-center w-[36px] h-[36px] -ms-[6px] rounded-[8px] text-textItemBlur hover:text-newTextColor hover:bg-boxFocused"
                           onClick={() => setMenuOpen(true)}
@@ -163,10 +163,10 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                             />
                           </svg>
                         </button>
-                        <div className="text-[24px] mobile:text-[20px] font-[600] flex flex-1 min-w-0">
+                        <div className="text-[18px] mobile:text-[16px] font-[600] tracking-[-0.02em] flex flex-1 min-w-0">
                           <Title />
                         </div>
-                        <div className="flex gap-[20px] mobile:gap-[14px] mobile:items-center text-textItemBlur">
+                        <div className="flex gap-[14px] mobile:gap-[10px] items-center text-textItemBlur">
                           <StreakComponent />
                           <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
                           <OrganizationSelector />

@@ -52,7 +52,7 @@ export const Input: FC<
   return (
     <div className="flex flex-col gap-[6px]">
       {!!label && (
-        <div className={`text-[14px]`}>
+        <div className="text-[13px] font-[500] text-textItemBlur">
           <TranslatedLabel
             label={label}
             translationKey={translationKey}
@@ -62,7 +62,7 @@ export const Input: FC<
       )}
       <div
         className={clsx(
-          'bg-newBgColorInner h-[42px] border-newTableBorder border rounded-[8px] text-textColor placeholder-textColor flex items-center justify-center',
+          'bg-newBgColorInner h-[42px] border-newTableBorder border rounded-[10px] text-textColor placeholder-textColor flex items-center justify-center focus-within:border-btnPrimary focus-within:ring-2 focus-within:ring-btnPrimary/20 transition-all',
           className
         )}
       >

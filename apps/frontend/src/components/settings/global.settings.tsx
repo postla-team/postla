@@ -25,6 +25,42 @@ export const GlobalSettings = () => {
       <EmailNotificationsComponent />
       <ShortlinkPreferenceComponent />
       <DeleteAccountComponent />
+      <div className="mt-[24px] p-[16px] rounded-[12px] border border-newBorder bg-newBgColorInner flex flex-col gap-[8px] text-[13px] text-textItemBlur">
+        <div className="text-[14px] font-[600] text-newTextColor">
+          Open Source &amp; License (GNU AGPL-3.0)
+        </div>
+        <div>
+          Postla is modified open-source software licensed under the GNU Affero
+          General Public License v3.0 (AGPL-3.0), based on Postiz (Copyright ©
+          2025 Nevo David), and distributed without warranty.
+        </div>
+        <div className="flex flex-wrap gap-[16px] pt-[4px]">
+          <a
+            href="https://github.com/adam0307a/postla"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline text-newTextColor hover:opacity-80"
+          >
+            Source Code
+          </a>
+          <a
+            href="https://github.com/adam0307a/postla/blob/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline text-newTextColor hover:opacity-80"
+          >
+            AGPL-3.0 License
+          </a>
+          <a
+            href="https://github.com/gitroomhq/postiz-app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline text-newTextColor hover:opacity-80"
+          >
+            Upstream Postiz
+          </a>
+        </div>
+      </div>
     </div>
   );
 };

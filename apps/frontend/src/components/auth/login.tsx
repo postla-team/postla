@@ -71,11 +71,11 @@ export function Login() {
       <form className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>
         <div className="flex flex-col flex-1">
           <div>
-            <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
+            <h1 className="text-[28px] font-[600] tracking-[-0.03em] text-start cursor-pointer">
               {t('sign_in', 'Sign In')}
             </h1>
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
+          <div className="text-[13px] font-[500] text-textItemBlur mt-[24px] mb-[12px]">
             {t('continue_with', 'Continue With')}
           </div>
           <div className="flex flex-col">
@@ -91,12 +91,10 @@ export function Login() {
                 {billingEnabled && <WalletProvider />}
               </div>
             )}
-            <div className="h-[20px] mb-[24px] mt-[24px] relative">
-              <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
-              <div
-                className={`absolute z-[1] justify-center items-center w-full start-0 -top-[4px] flex`}
-              >
-                <div className="px-[16px]">{t('or', 'or')}</div>
+            <div className="h-[20px] mb-[20px] mt-[20px] relative flex items-center justify-center">
+              <div className="absolute w-full h-[1px] bg-[#1E293B] top-[50%] -translate-y-[50%]" />
+              <div className="relative z-[1] bg-[#10161F] px-[12px] text-[12px] uppercase tracking-wider text-[#94A3B8]">
+                {t('or', 'or')}
               </div>
             </div>
             <div className="flex flex-col gap-[12px]">

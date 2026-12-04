@@ -181,7 +181,8 @@ export const useMenuItem = () => {
           />
         </svg>
       ),
-      path: 'https://affiliate.postiz.com',
+      path: process.env.NEXT_PUBLIC_AFFILIATE_URL || '',
+      hide: !process.env.NEXT_PUBLIC_AFFILIATE_URL,
       role: ['ADMIN', 'SUPERADMIN', 'USER'],
       requireBilling: true,
     },
@@ -237,6 +238,28 @@ export const useMenuItem = () => {
       path: '/settings',
       role: ['ADMIN', 'USER', 'SUPERADMIN'],
     },
+    {
+      name: 'AGPL-3.0',
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M8 9L5 12L8 15M16 9L19 12L16 15M13.5 7L10.5 17"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: 'https://github.com/adam0307a/postla',
+      role: ['ADMIN', 'USER', 'SUPERADMIN'],
+    },
   ] satisfies MenuItemInterface[] as MenuItemInterface[];
 
   return {
@@ -252,7 +275,7 @@ export const TopMenu: FC = () => {
   const { isGeneral, billingEnabled } = useVariables();
   return (
     <>
-      <div className="flex flex-1 flex-col minCustom:gap-[20px] custom:gap-[8px] blurMe">
+      <div className="flex flex-1 flex-col gap-[4px] blurMe">
         {
           // @ts-ignore
           user?.orgId &&
@@ -285,7 +308,7 @@ export const TopMenu: FC = () => {
               ))
         }
       </div>
-      <div className="flex flex-col minCustom:gap-[20px] custom:gap-[8px] blurMe">
+      <div className="flex flex-col gap-[4px] pt-[12px] mt-[12px] border-t border-newBorder blurMe">
         {secondMenu
           .filter((f) => {
             if (f.hide) {

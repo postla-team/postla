@@ -3,7 +3,6 @@ import { getT } from '@gitroom/react/translation/get.translation.service.backend
 export const dynamic = 'force-dynamic';
 import { ReactNode } from 'react';
 import loadDynamic from 'next/dynamic';
-import { TestimonialComponent } from '@gitroom/frontend/components/auth/testimonial.component';
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
@@ -19,24 +18,106 @@ export default async function AuthLayout({
   return (
     <MantineWrapper>
       <Toaster />
-      <div className="bg-[#0E0E0E] flex flex-1 p-[12px] gap-[12px] min-h-screen w-screen text-white">
-        {/*<style>{`html, body {overflow-x: hidden;}`}</style>*/}
+      <div
+        className="bg-[#090D12] relative flex flex-1 min-h-screen w-screen text-[#F8FAFC] overflow-x-hidden"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 65% 55% at 85% 15%, rgba(20, 184, 166, 0.14), transparent 70%)',
+        }}
+      >
         <ReturnUrlComponent />
         <AttributionComponent />
-        <div className="flex flex-col py-[40px] px-[20px] flex-1 lg:w-[600px] lg:flex-none rounded-[12px] text-white p-[12px] bg-[#1A1919]">
-          <div className="w-full max-w-[440px] mx-auto justify-center gap-[20px] h-full flex flex-col text-white">
-            <LogoTextComponent />
-            <div className="flex">{children}</div>
+        <div className="max-w-[1120px] mx-auto w-full flex flex-col lg:flex-row items-center justify-center gap-[48px] px-[24px] py-[32px]">
+          <div className="w-full max-w-[460px] rounded-[20px] bg-[#10161F] border border-[#1E293B] p-[32px] sm:p-[40px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)] flex flex-col justify-between gap-[28px]">
+            <div className="flex flex-col gap-[24px]">
+              <LogoTextComponent />
+              <div className="flex">{children}</div>
+            </div>
+            <div className="pt-[16px] border-t border-[#1E293B] text-[12px] text-[#94A3B8] flex flex-col gap-[6px]">
+              <div>
+                Postla · Open Source (GNU AGPL-3.0) · Based on Postiz, © 2025
+                Nevo David · No warranty
+              </div>
+              <div className="flex gap-[14px]">
+                <a
+                  href="https://github.com/adam0307a/postla"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  Source Code
+                </a>
+                <a
+                  href="https://github.com/adam0307a/postla/blob/main/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  License (AGPL-3.0)
+                </a>
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="text-[36px] flex-1 pt-[88px] hidden lg:flex flex-col items-center">
-          <div className="text-center">
-            Over <span className="text-[42px] text-[#FC69FF]">20,000+</span>{' '}
-            Entrepreneurs use
-            <br />
-            Postiz To Grow Their Social Presence
+
+          <div className="hidden lg:flex flex-1 max-w-[480px] flex-col gap-[28px]">
+            <div className="inline-flex self-start items-center gap-[8px] px-[12px] py-[5px] rounded-full bg-[#0F3D36] border border-[#14B8A6]/30 text-[#5EEAD4] text-[11px] font-[600] tracking-[0.06em]">
+              OPEN SOURCE · GNU AGPL-3.0
+            </div>
+            <div className="flex flex-col gap-[12px]">
+              <h2 className="text-[40px] leading-[1.15] font-[700] tracking-[-0.03em] text-[#F8FAFC]">
+                Schedule smarter.{' '}
+                <span className="text-[#14B8A6]">Grow everywhere.</span>
+              </h2>
+              <p className="text-[15px] leading-[1.6] text-[#94A3B8]">
+                A calm, focused workspace to plan, preview, and publish across
+                your social channels without the noise.
+              </p>
+            </div>
+            <div className="flex flex-col border-t border-[#1E293B]">
+              <div className="py-[16px] border-b border-[#1E293B] flex gap-[16px] items-start">
+                <span className="text-[12px] font-[700] text-[#14B8A6] pt-[2px]">
+                  01
+                </span>
+                <div>
+                  <div className="text-[15px] font-[600] text-[#F8FAFC]">
+                    Multi-Channel Calendar
+                  </div>
+                  <div className="text-[13px] text-[#94A3B8] mt-[3px]">
+                    Plan and preview posts across 28+ social and chat networks
+                    from one unified timeline.
+                  </div>
+                </div>
+              </div>
+              <div className="py-[16px] border-b border-[#1E293B] flex gap-[16px] items-start">
+                <span className="text-[12px] font-[700] text-[#14B8A6] pt-[2px]">
+                  02
+                </span>
+                <div>
+                  <div className="text-[15px] font-[600] text-[#F8FAFC]">
+                    AI Studio &amp; Agents
+                  </div>
+                  <div className="text-[13px] text-[#94A3B8] mt-[3px]">
+                    Adapt copy per platform, repurpose threads, and connect your
+                    workflow via MCP or CLI.
+                  </div>
+                </div>
+              </div>
+              <div className="py-[16px] border-b border-[#1E293B] flex gap-[16px] items-start">
+                <span className="text-[12px] font-[700] text-[#14B8A6] pt-[2px]">
+                  03
+                </span>
+                <div>
+                  <div className="text-[15px] font-[600] text-[#F8FAFC]">
+                    Team Analytics &amp; API
+                  </div>
+                  <div className="text-[13px] text-[#94A3B8] mt-[3px]">
+                    Monitor engagement trends, collaborate with approvals, and
+                    automate publishing with webhooks.
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          <TestimonialComponent />
         </div>
       </div>
     </MantineWrapper>

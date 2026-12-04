@@ -169,11 +169,11 @@ export function RegisterAfter({
       <form className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>
         <div className="flex flex-col flex-1">
           <div>
-            <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">
+            <h1 className="text-[28px] font-[600] tracking-[-0.03em] text-start cursor-pointer">
               {t('sign_up', 'Sign Up')}
             </h1>
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
+          <div className="text-[13px] font-[500] text-textItemBlur mt-[24px] mb-[12px]">
             {t('continue_with', 'Continue With')}
           </div>
           <div className="flex flex-col text-[14px]">
@@ -193,12 +193,10 @@ export function RegisterAfter({
                 </div>
               ))}
             {!isAfterProvider && (
-              <div className="h-[20px] mb-[24px] mt-[24px] relative">
-                <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
-                <div
-                  className={`absolute z-[1] justify-center items-center w-full start-0 -top-[4px] flex`}
-                >
-                  <div className="px-[16px]">{t('or', 'or')}</div>
+              <div className="h-[20px] mb-[20px] mt-[20px] relative flex items-center justify-center">
+                <div className="absolute w-full h-[1px] bg-[#1E293B] top-[50%] -translate-y-[50%]" />
+                <div className="relative z-[1] bg-[#10161F] px-[12px] text-[12px] uppercase tracking-wider text-[#94A3B8]">
+                  {t('or', 'or')}
                 </div>
               </div>
             )}
@@ -239,17 +237,25 @@ export function RegisterAfter({
                 )}
                 &nbsp;
                 <a
-                  href={`https://postiz.com/terms`}
+                  href={
+                    process.env.NEXT_PUBLIC_TERMS_URL ||
+                    'https://github.com/adam0307a/postla'
+                  }
                   className="underline hover:font-bold"
-                  rel="nofollow"
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
                 >
                   {t('terms_of_service', 'Terms of Service')}
                 </a>
                 &nbsp;
                 {t('and', 'and')}&nbsp;
                 <a
-                  href={`https://postiz.com/privacy`}
-                  rel="nofollow"
+                  href={
+                    process.env.NEXT_PUBLIC_PRIVACY_URL ||
+                    'https://github.com/adam0307a/postla'
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
                   className="underline hover:font-bold"
                 >
                   {t('privacy_policy', 'Privacy Policy')}
