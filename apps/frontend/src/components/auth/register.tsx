@@ -237,10 +237,7 @@ export function RegisterAfter({
                 )}
                 &nbsp;
                 <a
-                  href={
-                    process.env.NEXT_PUBLIC_TERMS_URL ||
-                    'https://github.com/adam0307a/postla'
-                  }
+                  href={process.env.NEXT_PUBLIC_TERMS_URL || '/terms'}
                   className="underline hover:font-bold"
                   target="_blank"
                   rel="noopener noreferrer nofollow"
@@ -250,10 +247,7 @@ export function RegisterAfter({
                 &nbsp;
                 {t('and', 'and')}&nbsp;
                 <a
-                  href={
-                    process.env.NEXT_PUBLIC_PRIVACY_URL ||
-                    'https://github.com/adam0307a/postla'
-                  }
+                  href={process.env.NEXT_PUBLIC_PRIVACY_URL || '/privacy'}
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   className="underline hover:font-bold"

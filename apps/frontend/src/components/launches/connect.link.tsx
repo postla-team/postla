@@ -147,15 +147,15 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
     <Wrapper>
       <div className="relative z-10 w-full max-w-[500px] mx-auto px-[20px] py-[40px]">
         <div className="bg-[#1A1919] rounded-[16px] overflow-hidden flex flex-col">
-          <div className="relative h-[140px] bg-[#141313] overflow-hidden flex items-center justify-center gap-[14px]">
-            <div className="absolute -top-[70px] left-[5%] w-[260px] h-[200px] bg-[#612BD3] rounded-full blur-[60px] opacity-80" />
-            <div className="absolute -bottom-[90px] right-0 w-[240px] h-[200px] bg-[#FC69FF] rounded-full blur-[70px] opacity-60" />
+          <div className="relative h-[140px] bg-[#10161F] overflow-hidden flex items-center justify-center gap-[14px]">
+            <div className="absolute -top-[70px] left-[5%] w-[260px] h-[200px] bg-[#0F766E] rounded-full blur-[60px] opacity-80" />
+            <div className="absolute -bottom-[90px] right-0 w-[240px] h-[200px] bg-[#14B8A6] rounded-full blur-[70px] opacity-60" />
             <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.22)_1px,transparent_1px)] bg-[length:7px_7px]" />
-            <div className="relative w-[72px] h-[72px] rounded-[18px] bg-[#0B0A0A] border-[2px] border-white/20 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center justify-center">
+            <div className="relative w-[72px] h-[72px] rounded-[18px] bg-[#090D12] border-[2px] border-white/20 shadow-[0_8px_24px_rgba(0,0,0,0.45)] flex items-center justify-center">
               <img
-                src="/postiz.svg"
-                alt="Postiz"
-                className="w-[40px] h-[44px]"
+                src="/logo.svg"
+                alt="Postla"
+                className="w-[44px] h-[44px] rounded-[10px]"
               />
             </div>
             <div className="relative w-[36px] h-[36px] rounded-[10px] bg-[#1A1919] border border-[#2A2929] flex items-center justify-center">

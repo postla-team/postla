@@ -1,6 +1,7 @@
 import { getT } from '@gitroom/react/translation/get.translation.service.backend';
 
 export const dynamic = 'force-dynamic';
+import Link from 'next/link';
 import { ReactNode } from 'react';
 import loadDynamic from 'next/dynamic';
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
@@ -38,9 +39,27 @@ export default async function AuthLayout({
                 Postla · Open Source (GNU AGPL-3.0) · Based on Postiz, © 2025
                 Nevo David · No warranty
               </div>
-              <div className="flex gap-[14px]">
+              <div className="flex flex-wrap gap-x-[14px] gap-y-[6px]">
+                <Link
+                  href="/privacy"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  Privacy Policy
+                </Link>
+                <Link
+                  href="/terms"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  Terms of Service
+                </Link>
+                <Link
+                  href="/data-deletion"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  Data Deletion
+                </Link>
                 <a
-                  href="https://github.com/adam0307a/postla"
+                  href="https://github.com/postla-team/postla"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline hover:text-[#34D399] transition-colors"
@@ -48,7 +67,7 @@ export default async function AuthLayout({
                   Source Code
                 </a>
                 <a
-                  href="https://github.com/adam0307a/postla/blob/main/LICENSE"
+                  href="https://github.com/postla-team/postla/blob/main/LICENSE"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline hover:text-[#34D399] transition-colors"

@@ -201,11 +201,47 @@ export const usePostActions = (
       }
       const date = !isDuplicate
         ? null
-        : (await (await fetch('/posts/find-slot')).json()).date;
+        : (
+            await (
+              await fetch(
+                `/posts/find-slot${
+                  data.integration ? `/${data.integration}` : ''
+                }`
+              )
+            ).json()
+          ).date;
       const publishDate = fromUtc(date || data.posts[0].publishDate);
-      const ExistingData = !isDuplicate
-        ? ExistingDataContextProvider
-        : Fragment;
+      const modalContent = (
+        <AddEditModal
+          {...(isDuplicate
+            ? {
+                onlyValues: data.posts.map(
+                  ({ image, settings, content }: any) => ({
+                    image,
+                    settings,
+                    content,
+                  })
+                ),
+              }
+            : {})}
+          allIntegrations={integrations.map((p) => ({ ...p }))}
+          reopenModal={editPost(post)}
+          mutate={mutate}
+          onClose={onClose}
+          integrations={
+            isDuplicate
+              ? integrations
+              : integrations
+                  .slice(0)
+                  .filter((f) => f.id === data.integration)
+                  .map((p) => ({
+                    ...p,
+                    picture: data.integrationPicture,
+                  }))
+          }
+          date={publishDate}
+        />
+      );
       modal.openModal({
         id: 'add-edit-modal',
         closeOnClickOutside: false,
@@ -217,38 +253,12 @@ export const usePostActions = (
         classNames: {
           modal: 'w-[100%] max-w-[1400px] text-textColor',
         },
-        children: (
-          <ExistingData value={data}>
-            <AddEditModal
-              {...(isDuplicate
-                ? {
-                    onlyValues: data.posts.map(
-                      ({ image, settings, content }: any) => ({
-                        image,
-                        settings,
-                        content,
-                      })
-                    ),
-                  }
-                : {})}
-              allIntegrations={integrations.map((p) => ({ ...p }))}
-              reopenModal={editPost(post)}
-              mutate={mutate}
-              onClose={onClose}
-              integrations={
-                isDuplicate
-                  ? integrations
-                  : integrations
-                      .slice(0)
-                      .filter((f) => f.id === data.integration)
-                      .map((p) => ({
-                        ...p,
-                        picture: data.integrationPicture,
-                      }))
-              }
-              date={publishDate}
-            />
-          </ExistingData>
+        children: isDuplicate ? (
+          modalContent
+        ) : (
+          <ExistingDataContextProvider value={data}>
+            {modalContent}
+          </ExistingDataContextProvider>
         ),
         size: '80%',
         title: ``,
