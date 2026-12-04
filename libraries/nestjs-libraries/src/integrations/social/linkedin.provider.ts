@@ -81,6 +81,12 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
   refreshRepeat = true;
   editor = 'normal' as const;
   dto = LinkedinDto;
+
+  private getEffectiveScopes(): string[] {
+    return process.env.LINKEDIN_COMMUNITY_API === 'true'
+      ? this.scopes
+      : ['openid', 'profile', 'w_member_social'];
+  }
   maxLength() {
     return 3000;
   }
@@ -153,13 +159,18 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const vanityName =
+      process.env.LINKEDIN_COMMUNITY_API === 'true'
+        ? (
+            await (
+              await fetch('https://api.linkedin.com/v2/me', {
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
+                },
+              })
+            ).json()
+          ).vanityName
+        : '';
 
     const {
       name,
@@ -180,7 +191,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       expiresIn: expires_in,
       name,
       picture: picture || '',
-      username: vanityName,
+      username: vanityName || '',
     };
   }
 
@@ -191,7 +202,9 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       process.env.LINKEDIN_CLIENT_ID
     }&prompt=none&redirect_uri=${encodeURIComponent(
       `${process.env.FRONTEND_URL}/integrations/social/linkedin`
-    )}&state=${state}&scope=${encodeURIComponent(this.scopes.join(' '))}`;
+    )}&state=${state}&scope=${encodeURIComponent(
+      this.getEffectiveScopes().join(' ')
+    )}`;
     return {
       url,
       codeVerifier,
@@ -231,7 +244,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    this.checkScopes(this.scopes, scope);
+    this.checkScopes(this.getEffectiveScopes(), scope);
 
     const {
       name,
@@ -245,13 +258,18 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const vanityName =
+      process.env.LINKEDIN_COMMUNITY_API === 'true'
+        ? (
+            await (
+              await fetch('https://api.linkedin.com/v2/me', {
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
+                },
+              })
+            ).json()
+          ).vanityName
+        : '';
 
     return {
       id,
@@ -260,7 +278,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       expiresIn,
       name,
       picture,
-      username: vanityName,
+      username: vanityName || '',
     };
   }
 

@@ -490,6 +490,7 @@ export const AddProviderComponent: FC<{
     isExternal: boolean;
     isWeb3: boolean;
     isChromeExtension?: boolean;
+    isConfigured?: boolean;
     extensionCookies?: Array<{
       name: string;
       domain: string;
@@ -514,6 +515,7 @@ export const AddProviderComponent: FC<{
   const { update, social, article, onboarding, isMobile } = props;
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
+  const t = useT();
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
@@ -701,93 +703,164 @@ export const AddProviderComponent: FC<{
     [onboarding]
   );
 
-  const t = useT();
+  const filteredSocial = useMemo(
+    () =>
+      social.filter((item) => {
+        if (!props.invite) {
+          return true;
+        }
 
-  return (
-    <div className="w-full flex flex-col gap-[20px] rounded-[4px] relative]">
-      <div className="flex flex-col">
+        return (
+          !item.isExternal &&
+          !item.isWeb3 &&
+          !item.isChromeExtension &&
+          !item.customFields
+        );
+      }),
+    [social, props.invite]
+  );
+
+  const configuredSocial = useMemo(
+    () => filteredSocial.filter((item) => item.isConfigured !== false),
+    [filteredSocial]
+  );
+
+  const unconfiguredSocial = useMemo(
+    () => filteredSocial.filter((item) => item.isConfigured === false),
+    [filteredSocial]
+  );
+
+  const notConfiguredText = t(
+    'channel_not_configured_yet',
+    'This platform is not connected yet — coming soon.'
+  );
+
+  const renderCard = (item: (typeof social)[number]) => {
+    const isAvailable = item.isConfigured !== false;
+    const tooltipText = isAvailable ? item.toolTip : notConfiguredText;
+
+    return (
+      <div
+        key={item.identifier}
+        onClick={
+          isAvailable
+            ? getSocialLink(
+                props.invite,
+                item.identifier,
+                item.isExternal,
+                item.isWeb3,
+                item.isChromeExtension,
+                item.customFields
+              )
+            : () => toaster.show(notConfiguredText, 'warning')
+        }
+        {...(!!tooltipText
+          ? {
+              'data-tooltip-id': 'tooltip',
+              'data-tooltip-content': tooltipText,
+            }
+          : {})}
+        className={clsx(
+          isMobile
+            ? 'flex-row h-[72px] p-[16px]'
+            : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
+          'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px]',
+          isAvailable
+            ? 'border border-btnPrimary/35 hover:border-btnPrimary hover:bg-btnPrimary/10 transition-all cursor-pointer'
+            : 'opacity-50 hover:opacity-65 border border-tableBorder/60 cursor-not-allowed transition-opacity'
+        )}
+      >
+        <div>
+          <PlatformIcon
+            identifier={item.identifier}
+            size={32}
+            iconClassName={clsx(
+              'w-[32px] h-[32px]',
+              item.identifier !== 'google_my_business' && 'rounded-full',
+              !isAvailable && 'grayscale-[45%]'
+            )}
+          />
+        </div>
         <div
           className={clsx(
-            isMobile && 'gap-[20px] flex flex-col',
-            !isMobile &&
-              'grid grid-cols-5 gap-[10px] justify-items-center justify-center mobile:!grid-cols-3',
-            isMobile ? {} : onboarding ? 'grid-cols-9' : 'grid-cols-5'
+            isMobile ? '' : 'whitespace-pre-wrap',
+            'text-center'
           )}
         >
-          {social
-            .filter((item) => {
-              if (!props.invite) {
-                return true;
-              }
-
-              return (
-                !item.isExternal &&
-                !item.isWeb3 &&
-                !item.isChromeExtension &&
-                !item.customFields
-              );
-            })
-            .map((item) => (
-              <div
-                key={item.identifier}
-                onClick={getSocialLink(
-                  props.invite,
-                  item.identifier,
-                  item.isExternal,
-                  item.isWeb3,
-                  item.isChromeExtension,
-                  item.customFields
-                )}
-                {...(!!item.toolTip
-                  ? {
-                      'data-tooltip-id': 'tooltip',
-                      'data-tooltip-content': item.toolTip,
-                    }
-                  : {})}
-                className={clsx(
-                  isMobile
-                    ? 'flex-row h-[72px] p-[16px]'
-                    : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
-                  'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px] cursor-pointer'
-                )}
-              >
-                <div>
-                  <PlatformIcon
-                    identifier={item.identifier}
-                    size={32}
-                    iconClassName={clsx(
-                      'w-[32px] h-[32px]',
-                      item.identifier !== 'google_my_business' && 'rounded-full'
-                    )}
-                  />
-                </div>
-                <div
-                  className={clsx(
-                    isMobile ? '' : 'whitespace-pre-wrap',
-                    'text-center'
-                  )}
-                >
-                  {item.name}
-                  {!!item.toolTip && !isMobile && (
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 26 26"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="absolute top-[10px] end-[10px]"
-                    >
-                      <path
-                        d="M13 0C10.4288 0 7.91543 0.762437 5.77759 2.1909C3.63975 3.61935 1.97351 5.64968 0.989572 8.02512C0.0056327 10.4006 -0.251811 13.0144 0.249797 15.5362C0.751405 18.0579 1.98953 20.3743 3.80762 22.1924C5.6257 24.0105 7.94208 25.2486 10.4638 25.7502C12.9856 26.2518 15.5995 25.9944 17.9749 25.0104C20.3503 24.0265 22.3807 22.3603 23.8091 20.2224C25.2376 18.0846 26 15.5712 26 13C25.9964 9.5533 24.6256 6.24882 22.1884 3.81163C19.7512 1.37445 16.4467 0.00363977 13 0ZM13 21C12.7033 21 12.4133 20.912 12.1667 20.7472C11.92 20.5824 11.7277 20.3481 11.6142 20.074C11.5007 19.7999 11.471 19.4983 11.5288 19.2074C11.5867 18.9164 11.7296 18.6491 11.9393 18.4393C12.1491 18.2296 12.4164 18.0867 12.7074 18.0288C12.9983 17.9709 13.2999 18.0007 13.574 18.1142C13.8481 18.2277 14.0824 18.42 14.2472 18.6666C14.412 18.9133 14.5 19.2033 14.5 19.5C14.5 19.8978 14.342 20.2794 14.0607 20.5607C13.7794 20.842 13.3978 21 13 21ZM14 14.91V15C14 15.2652 13.8946 15.5196 13.7071 15.7071C13.5196 15.8946 13.2652 16 13 16C12.7348 16 12.4804 15.8946 12.2929 15.7071C12.1054 15.5196 12 15.2652 12 15V14C12 13.7348 12.1054 13.4804 12.2929 13.2929C12.4804 13.1054 12.7348 13 13 13C14.6538 13 16 11.875 16 10.5C16 9.125 14.6538 8 13 8C11.3463 8 10 9.125 10 10.5V11C10 11.2652 9.89465 11.5196 9.70711 11.7071C9.51958 11.8946 9.26522 12 9.00001 12C8.73479 12 8.48044 11.8946 8.2929 11.7071C8.10536 11.5196 8.00001 11.2652 8.00001 11V10.5C8.00001 8.01875 10.2425 6 13 6C15.7575 6 18 8.01875 18 10.5C18 12.6725 16.28 14.4913 14 14.91Z"
-                        fill="currentColor"
-                      />
-                    </svg>
-                  )}
-                </div>
-              </div>
-            ))}
+          {item.name}
+          {isAvailable && !!item.toolTip && !isMobile && (
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 26 26"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              className="absolute top-[10px] end-[10px]"
+            >
+              <path
+                d="M13 0C10.4288 0 7.91543 0.762437 5.77759 2.1909C3.63975 3.61935 1.97351 5.64968 0.989572 8.02512C0.0056327 10.4006 -0.251811 13.0144 0.249797 15.5362C0.751405 18.0579 1.98953 20.3743 3.80762 22.1924C5.6257 24.0105 7.94208 25.2486 10.4638 25.7502C12.9856 26.2518 15.5995 25.9944 17.9749 25.0104C20.3503 24.0265 22.3807 22.3603 23.8091 20.2224C25.2376 18.0846 26 15.5712 26 13C25.9964 9.5533 24.6256 6.24882 22.1884 3.81163C19.7512 1.37445 16.4467 0.00363977 13 0ZM13 21C12.7033 21 12.4133 20.912 12.1667 20.7472C11.92 20.5824 11.7277 20.3481 11.6142 20.074C11.5007 19.7999 11.471 19.4983 11.5288 19.2074C11.5867 18.9164 11.7296 18.6491 11.9393 18.4393C12.1491 18.2296 12.4164 18.0867 12.7074 18.0288C12.9983 17.9709 13.2999 18.0007 13.574 18.1142C13.8481 18.2277 14.0824 18.42 14.2472 18.6666C14.412 18.9133 14.5 19.2033 14.5 19.5C14.5 19.8978 14.342 20.2794 14.0607 20.5607C13.7794 20.842 13.3978 21 13 21ZM14 14.91V15C14 15.2652 13.8946 15.5196 13.7071 15.7071C13.5196 15.8946 13.2652 16 13 16C12.7348 16 12.4804 15.8946 12.2929 15.7071C12.1054 15.5196 12 15.2652 12 15V14C12 13.7348 12.1054 13.4804 12.2929 13.2929C12.4804 13.1054 12.7348 13 13 13C14.6538 13 16 11.875 16 10.5C16 9.125 14.6538 8 13 8C11.3463 8 10 9.125 10 10.5V11C10 11.2652 9.89465 11.5196 9.70711 11.7071C9.51958 11.8946 9.26522 12 9.00001 12C8.73479 12 8.48044 11.8946 8.2929 11.7071C8.10536 11.5196 8.00001 11.2652 8.00001 11V10.5C8.00001 8.01875 10.2425 6 13 6C15.7575 6 18 8.01875 18 10.5C18 12.6725 16.28 14.4913 14 14.91Z"
+                fill="currentColor"
+              />
+            </svg>
+          )}
         </div>
+        {!isAvailable && (
+          <span
+            className={clsx(
+              isMobile ? 'ms-auto px-[8px] py-[3px] text-[11px]' : 'absolute top-[6px] end-[6px] px-[6px] py-[2px] text-[10px]',
+              'rounded-full leading-none font-medium bg-sixth border border-tableBorder text-textColor/75'
+            )}
+          >
+            {t('coming_soon_badge', 'Soon')}
+          </span>
+        )}
       </div>
+    );
+  };
+
+  const gridClassName = clsx(
+    isMobile && 'gap-[20px] flex flex-col',
+    !isMobile &&
+      'grid grid-cols-5 gap-[10px] justify-items-center justify-center mobile:!grid-cols-3',
+    isMobile ? {} : onboarding ? 'grid-cols-9' : 'grid-cols-5'
+  );
+
+  return (
+    <div className="w-full flex flex-col gap-[20px] rounded-[4px] relative">
+      {configuredSocial.length > 0 && unconfiguredSocial.length > 0 ? (
+        <div className="flex flex-col gap-[18px]">
+          <div className="flex flex-col gap-[10px]">
+            <div className="flex items-center gap-[8px] text-[13px] font-medium text-textColor">
+              <span className="w-[8px] h-[8px] rounded-full bg-btnPrimary" />
+              <span>{t('available_channels', 'Available Channels')}</span>
+              <span className="text-[12px] text-textColor/60">
+                {configuredSocial.length}
+              </span>
+            </div>
+            <div className={gridClassName}>
+              {configuredSocial.map(renderCard)}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-[10px] border-t border-tableBorder pt-[16px]">
+            <div className="flex items-center gap-[8px] text-[13px] font-medium text-textColor/70">
+              <span>{t('coming_soon_channels', 'Coming Soon')}</span>
+              <span className="text-[12px] text-textColor/50">
+                {unconfiguredSocial.length}
+              </span>
+            </div>
+            <div className={gridClassName}>
+              {unconfiguredSocial.map(renderCard)}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col">
+          <div className={gridClassName}>
+            {filteredSocial.map(renderCard)}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
