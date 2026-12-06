@@ -22,6 +22,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import {
   ByokAiService,
+  ListByokModelsPayload,
+  ListByokModelsResponse,
   SaveByokAiPayload,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 
@@ -135,6 +137,15 @@ export class SettingsController {
     @Body() body: Partial<SaveByokAiPayload>
   ) {
     return this._byokAiService.testConnection(org.id, body);
+  }
+
+  @Post('/ai-provider/models')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async listAiProviderModels(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: ListByokModelsPayload
+  ): Promise<ListByokModelsResponse> {
+    return this._byokAiService.listModels(org.id, body);
   }
 
   @Delete('/ai-provider')

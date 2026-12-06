@@ -6,6 +6,15 @@ export type ByokAiProviderId =
   | 'openai'
   | 'ollama';
 
+export interface ByokRemoteModel {
+  id: string;
+  name: string;
+  isFree?: boolean;
+  supportsTools?: boolean;
+  contextLength?: number;
+  inputPricePerMillion?: number;
+}
+
 export interface ByokAiProviderConfig {
   id: ByokAiProviderId;
   name: string;
@@ -27,17 +36,17 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     name: 'OpenRouter',
     badge: 'Ücretsiz modeller var',
     description:
-      'Tek API anahtarıyla yüzlerce modeli ve `:free` etiketli ücretsiz modelleri kullanın.',
+      'Tek API anahtarıyla yüzlerce modeli canlı olarak çekin; otomatik ücretsiz rota (`openrouter/free`) ve `:free` etiketli modelleri kullanın.',
     baseUrl: 'https://openrouter.ai/api/v1',
     docsUrl: 'https://openrouter.ai/keys',
     docsLabel: 'openrouter.ai/keys',
-    defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
+    defaultModel: 'openrouter/free',
     suggestedModels: [
-      'meta-llama/llama-3.3-70b-instruct:free',
-      'google/gemma-3-27b-it:free',
-      'qwen/qwen3-235b-a22b:free',
+      'openrouter/free',
+      'google/gemma-4-31b-it:free',
+      'google/gemma-4-26b-a4b-it:free',
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
       'openai/gpt-4o-mini',
-      'anthropic/claude-3.5-sonnet',
     ],
     requiresBaseUrl: false,
     requiresApiKey: true,

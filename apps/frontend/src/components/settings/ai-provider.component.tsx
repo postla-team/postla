@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -10,7 +10,22 @@ import {
   BYOK_AI_PROVIDERS,
   BYOK_AI_PROVIDER_MAP,
   ByokAiProviderId,
+  ByokRemoteModel,
 } from '@gitroom/nestjs-libraries/ai/ai-providers.config';
+
+function formatContextLength(ctx?: number): string | null {
+  if (!ctx || ctx <= 0) {
+    return null;
+  }
+  if (ctx >= 1_000_000) {
+    const val = ctx / 1_000_000;
+    return `${Number.isInteger(val) ? val : val.toFixed(1)}M`;
+  }
+  if (ctx >= 1_000) {
+    return `${Math.round(ctx / 1_000)}K`;
+  }
+  return `${ctx}`;
+}
 
 interface AiProviderStatus {
   configured: boolean;
@@ -57,6 +72,16 @@ export const AiProviderComponent = () => {
     ok: boolean;
     message: string;
   } | null>(null);
+  const [modelsByProvider, setModelsByProvider] = useState<
+    Partial<Record<ByokAiProviderId, ByokRemoteModel[]>>
+  >({});
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelSearch, setModelSearch] = useState('');
+  const [onlyFree, setOnlyFree] = useState(true);
+  const [onlyTools, setOnlyTools] = useState(true);
+  const modelsReqIdRef = useRef(0);
+  const loadedProvidersRef = useRef<Set<ByokAiProviderId>>(new Set());
 
   useEffect(() => {
     if (!data || initialized) {
@@ -69,6 +94,8 @@ export const AiProviderComponent = () => {
     setSelectedProvider(nextProvider);
     setModel(data.model || BYOK_AI_PROVIDER_MAP[nextProvider].defaultModel);
     setBaseUrl(data.baseUrl || '');
+    setOnlyFree(nextProvider === 'openrouter');
+    setOnlyTools(nextProvider === 'openrouter');
     setInitialized(true);
   }, [data, initialized]);
 
@@ -77,10 +104,133 @@ export const AiProviderComponent = () => {
   const isSameAsSaved =
     data?.source === 'byok' && data?.provider === selectedProvider;
 
+  const fetchModels = useCallback(
+    async (
+      providerId: ByokAiProviderId,
+      opts?: {
+        silent?: boolean;
+        apiKeyOverride?: string;
+        baseUrlOverride?: string;
+      }
+    ) => {
+      const reqId = ++modelsReqIdRef.current;
+      setLoadingModels(true);
+      setModelsError(null);
+      try {
+        const res = await fetch('/settings/ai-provider/models', {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: providerId,
+            apiKey: opts?.apiKeyOverride?.trim() || undefined,
+            baseUrl: BYOK_AI_PROVIDER_MAP[providerId].requiresBaseUrl
+              ? opts?.baseUrlOverride?.trim() || undefined
+              : undefined,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (reqId !== modelsReqIdRef.current) {
+          return;
+        }
+        if (!res.ok || !json?.ok) {
+          if (!(opts?.silent && json?.requiresApiKey)) {
+            setModelsError(
+              json?.message || json?.error || 'Model listesi alınamadı.'
+            );
+          }
+          return;
+        }
+        const list = Array.isArray(json.models)
+          ? (json.models as ByokRemoteModel[])
+          : [];
+        loadedProvidersRef.current.add(providerId);
+        setModelsByProvider((prev) => ({
+          ...prev,
+          [providerId]: list,
+        }));
+      } catch (err: any) {
+        if (reqId !== modelsReqIdRef.current) {
+          return;
+        }
+        if (!opts?.silent) {
+          setModelsError(err?.message || 'Model listesi alınamadı.');
+        }
+      } finally {
+        if (reqId === modelsReqIdRef.current) {
+          setLoadingModels(false);
+        }
+      }
+    },
+    [fetch]
+  );
+
+  useEffect(() => {
+    if (!initialized || isReadOnly) {
+      return;
+    }
+    if (loadedProvidersRef.current.has(selectedProvider)) {
+      return;
+    }
+    const canAutoFetch =
+      selectedProvider === 'openrouter' ||
+      (data?.source === 'byok' && data?.provider === selectedProvider);
+    if (!canAutoFetch) {
+      return;
+    }
+    void fetchModels(selectedProvider, { silent: true });
+  }, [initialized, selectedProvider, isReadOnly, data?.source, data?.provider, fetchModels]);
+
+  const remoteModels = useMemo(
+    () => modelsByProvider[selectedProvider] || [],
+    [modelsByProvider, selectedProvider]
+  );
+  const hasFreeFlag = useMemo(
+    () => remoteModels.some((m) => m.isFree !== undefined),
+    [remoteModels]
+  );
+  const hasToolsFlag = useMemo(
+    () => remoteModels.some((m) => m.supportsTools !== undefined),
+    [remoteModels]
+  );
+  const freeCount = useMemo(
+    () => remoteModels.filter((m) => m.isFree).length,
+    [remoteModels]
+  );
+  const toolsCount = useMemo(
+    () => remoteModels.filter((m) => m.supportsTools).length,
+    [remoteModels]
+  );
+
+  const filteredModels = useMemo(() => {
+    const q = modelSearch.trim().toLowerCase();
+    return remoteModels.filter((m) => {
+      if (hasFreeFlag && onlyFree && !m.isFree) {
+        return false;
+      }
+      if (hasToolsFlag && onlyTools && !m.supportsTools) {
+        return false;
+      }
+      if (q) {
+        return (
+          m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [remoteModels, modelSearch, hasFreeFlag, onlyFree, hasToolsFlag, onlyTools]);
+
+  const visibleModels = useMemo(
+    () => filteredModels.slice(0, 120),
+    [filteredModels]
+  );
+
   const handleSelectProvider = (providerId: ByokAiProviderId) => {
     const cfg = BYOK_AI_PROVIDER_MAP[providerId];
     setSelectedProvider(providerId);
     setTestResult(null);
+    setModelsError(null);
+    setModelSearch('');
+    setOnlyFree(providerId === 'openrouter');
+    setOnlyTools(providerId === 'openrouter');
     setApiKey('');
     if (data?.source === 'byok' && data?.provider === providerId) {
       setModel(data.model || cfg.defaultModel);
@@ -359,36 +509,192 @@ export const AiProviderComponent = () => {
           </div>
         </div>
 
-        <div className="flex flex-col gap-[8px]">
-          <label className="text-[13px] font-[500] text-newTextColor">
-            Model Adı
-          </label>
-          <input
-            type="text"
-            value={model}
-            disabled={isReadOnly}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder={activeConfig.defaultModel}
-            className="h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
-          />
-          <div className="flex flex-wrap gap-[6px]">
-            {activeConfig.suggestedModels.map((suggested) => (
-              <button
-                key={suggested}
-                type="button"
-                disabled={isReadOnly}
-                onClick={() => setModel(suggested)}
-                className={clsx(
-                  'px-[10px] py-[4px] rounded-[6px] text-[12px] border transition-colors disabled:opacity-50',
-                  model === suggested
-                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                    : 'border-newBorder bg-newBgColor text-textItemBlur hover:text-newTextColor'
-                )}
-              >
-                {suggested}
-              </button>
-            ))}
+        <div className="flex flex-col gap-[10px]">
+          <div className="flex items-center justify-between gap-[8px] flex-wrap">
+            <label className="text-[13px] font-[500] text-newTextColor">
+              Model Adı
+            </label>
+            {remoteModels.length > 0 && (
+              <span className="text-[11px] text-emerald-400">
+                {remoteModels.length} canlı model yüklendi
+              </span>
+            )}
           </div>
+          <div className="flex gap-[8px]">
+            <input
+              type="text"
+              value={model}
+              disabled={isReadOnly}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder={activeConfig.defaultModel}
+              className="flex-1 h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50 font-mono"
+            />
+            {!isReadOnly && (
+              <button
+                type="button"
+                disabled={loadingModels}
+                onClick={() =>
+                  void fetchModels(selectedProvider, {
+                    apiKeyOverride: apiKey,
+                    baseUrlOverride: baseUrl,
+                  })
+                }
+                className="px-[14px] h-[42px] rounded-[8px] border border-newBorder bg-newBgColor text-[12px] font-[500] text-newTextColor hover:bg-boxHover disabled:opacity-50 whitespace-nowrap"
+              >
+                {loadingModels
+                  ? 'Yükleniyor...'
+                  : remoteModels.length > 0
+                  ? 'Yenile'
+                  : 'Modelleri Getir'}
+              </button>
+            )}
+          </div>
+
+          {modelsError && (
+            <div className="rounded-[8px] border border-amber-500/30 bg-amber-500/10 px-[12px] py-[8px] text-[12px] text-amber-200">
+              {modelsError}
+            </div>
+          )}
+
+          {remoteModels.length > 0 ? (
+            <div className="rounded-[8px] border border-newBorder bg-newBgColor overflow-hidden flex flex-col">
+              <div className="p-[10px] border-b border-newBorder flex flex-wrap items-center gap-[8px]">
+                <input
+                  type="text"
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  placeholder="Model ara... (örn. free, gemma, qwen, claude, llama)"
+                  className="flex-1 min-w-[180px] h-[34px] px-[10px] rounded-[6px] border border-newBorder bg-newBgColorInner text-[13px] text-newTextColor outline-none focus:border-emerald-500"
+                />
+                {hasFreeFlag && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFree((prev) => !prev)}
+                    className={clsx(
+                      'px-[10px] h-[34px] rounded-[6px] text-[12px] font-[500] border transition-colors whitespace-nowrap',
+                      onlyFree
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                        : 'border-newBorder bg-newBgColorInner text-textItemBlur hover:text-newTextColor'
+                    )}
+                  >
+                    Sadece Ücretsiz ({freeCount})
+                  </button>
+                )}
+                {hasToolsFlag && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyTools((prev) => !prev)}
+                    className={clsx(
+                      'px-[10px] h-[34px] rounded-[6px] text-[12px] font-[500] border transition-colors whitespace-nowrap',
+                      onlyTools
+                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                        : 'border-newBorder bg-newBgColorInner text-textItemBlur hover:text-newTextColor'
+                    )}
+                  >
+                    Agent / Tool Uyumlu ({toolsCount})
+                  </button>
+                )}
+                <span className="text-[11px] text-textItemBlur ml-auto whitespace-nowrap">
+                  {filteredModels.length} / {remoteModels.length}
+                </span>
+              </div>
+
+              {visibleModels.length > 0 ? (
+                <div className="max-h-[260px] overflow-y-auto divide-y divide-newBorder/50">
+                  {visibleModels.map((item) => {
+                    const isSelectedModel = model === item.id;
+                    const ctxLabel = formatContextLength(item.contextLength);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={isReadOnly}
+                        onClick={() => setModel(item.id)}
+                        className={clsx(
+                          'w-full text-left px-[12px] py-[9px] flex items-center justify-between gap-[10px] transition-colors disabled:opacity-50',
+                          isSelectedModel
+                            ? 'bg-emerald-500/15'
+                            : 'hover:bg-boxHover/60'
+                        )}
+                      >
+                        <div className="min-w-0 flex flex-col gap-[2px]">
+                          <div className="text-[13px] font-[500] text-newTextColor truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-textItemBlur truncate">
+                            {item.id}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-[6px] shrink-0">
+                          {item.isFree === true && (
+                            <span className="px-[7px] py-[2px] rounded-full text-[11px] font-[500] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              Ücretsiz
+                            </span>
+                          )}
+                          {item.isFree === false &&
+                            item.inputPricePerMillion !== undefined && (
+                              <span className="px-[7px] py-[2px] rounded-full text-[11px] bg-newColColor text-textItemBlur">
+                                ${item.inputPricePerMillion}/1M
+                              </span>
+                            )}
+                          {item.supportsTools && (
+                            <span className="px-[7px] py-[2px] rounded-full text-[11px] bg-newColColor text-newTextColor/80">
+                              Tool ✓
+                            </span>
+                          )}
+                          {ctxLabel && (
+                            <span className="px-[7px] py-[2px] rounded-full text-[11px] bg-newColColor text-textItemBlur font-mono">
+                              {ctxLabel}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {filteredModels.length > visibleModels.length && (
+                    <div className="px-[12px] py-[8px] text-[11px] text-textItemBlur text-center bg-newBgColorInner">
+                      İlk {visibleModels.length} model gösteriliyor — daha
+                      spesifik arama yapabilirsiniz.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="p-[16px] text-center text-[12px] text-textItemBlur flex flex-col items-center gap-[8px]">
+                  <span>Seçili filtrelere uyan model bulunamadı.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModelSearch('');
+                      setOnlyFree(false);
+                      setOnlyTools(false);
+                    }}
+                    className="px-[10px] py-[4px] rounded-[6px] border border-newBorder bg-newBgColorInner text-newTextColor hover:bg-boxHover"
+                  >
+                    Filtreleri temizle
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-[6px]">
+              {activeConfig.suggestedModels.map((suggested) => (
+                <button
+                  key={suggested}
+                  type="button"
+                  disabled={isReadOnly}
+                  onClick={() => setModel(suggested)}
+                  className={clsx(
+                    'px-[10px] py-[4px] rounded-[6px] text-[12px] border transition-colors disabled:opacity-50',
+                    model === suggested
+                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                      : 'border-newBorder bg-newBgColor text-textItemBlur hover:text-newTextColor'
+                  )}
+                >
+                  {suggested}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {testResult && (
