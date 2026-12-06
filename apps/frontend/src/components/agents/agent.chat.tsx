@@ -41,8 +41,10 @@ import { ExistingDataContextProvider } from '@gitroom/frontend/components/launch
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import Link from 'next/link';
+import useSWR from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { BYOK_AI_PROVIDERS } from '@gitroom/nestjs-libraries/ai/ai-providers.config';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 
 export const AgentChat: FC = () => {
   const { backendUrl } = useVariables();
@@ -50,6 +52,27 @@ export const AgentChat: FC = () => {
   const { properties } = useContext(PropertiesContext);
   const t = useT();
   const user = useUser();
+  const fetch = useFetch();
+
+  const { data: aiStatus } = useSWR<{
+    configured: boolean;
+    source: 'byok' | 'server' | 'none';
+    fallbackCount?: number;
+    quota?: {
+      used: number;
+      limit: number;
+      remaining: number;
+      month: string;
+      unlimited: boolean;
+    };
+  }>(
+    user?.hasAiProvider ? '/settings/ai-provider' : null,
+    async (url: string) => {
+      const res = await fetch(url);
+      return res.json();
+    },
+    { revalidateOnFocus: false, revalidateOnReconnect: false }
+  );
 
   if (!user?.hasAiProvider) {
     return (
@@ -125,14 +148,56 @@ export const AgentChat: FC = () => {
             '--copilot-kit-background-color': 'var(--new-bg-color)',
           } as CopilotKitCSSProperties
         }
-        className="trz agent bg-newBgColorInner flex flex-col gap-[15px] transition-all flex-1 items-center relative"
+        className="trz agent bg-newBgColorInner flex flex-col transition-all flex-1 relative min-h-0"
       >
-        <div className="absolute left-0 w-full h-full pb-[20px]">
-          <CopilotChat
-            className="w-full h-full"
-            labels={{
-              title: t('your_assistant', 'Your Assistant'),
-              initial: t('agent_welcome_message', `Hello, I am your Postla agent 🙌🏻.
+        {aiStatus?.source === 'server' &&
+          aiStatus.quota &&
+          !aiStatus.quota.unlimited && (
+            <div className="px-[16px] py-[8px] border-b border-newBorder bg-newBgColor/80 flex flex-wrap items-center justify-between gap-[8px] text-[12px] z-[10]">
+              <div className="flex items-center gap-[8px] text-newTextColor/85">
+                <span className="w-[7px] h-[7px] rounded-full bg-[#14B8A6] shrink-0" />
+                <span className="font-[600]">Postla Yerleşik AI</span>
+                <span className="text-textItemBlur">·</span>
+                <span
+                  className={
+                    aiStatus.quota.remaining <= 3
+                      ? 'text-amber-300 font-[600]'
+                      : 'text-textItemBlur'
+                  }
+                >
+                  Kalan: {aiStatus.quota.remaining} / {aiStatus.quota.limit}{' '}
+                  mesaj
+                </span>
+              </div>
+              <div className="flex items-center gap-[12px]">
+                <Link
+                  href="/settings?tab=ai_provider"
+                  className="text-emerald-400 hover:underline font-[500]"
+                >
+                  Kendi API Anahtarınla Sınırsız Kullan
+                </Link>
+                {aiStatus.quota.remaining <=
+                  Math.max(3, Math.ceil(aiStatus.quota.limit * 0.2)) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openEarlyAccessModal({ trigger_source: 'ai_quota_limit' })
+                    }
+                    className="px-[10px] py-[3px] rounded-[6px] bg-[#0F3D36] border border-[#14B8A6]/40 text-[#5EEAD4] font-[600] cursor-pointer"
+                  >
+                    Paketi Yükselt
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        <div className="relative flex-1 w-full min-h-0">
+          <div className="absolute inset-0 pb-[20px]">
+            <CopilotChat
+              className="w-full h-full"
+              labels={{
+                title: t('your_assistant', 'Your Assistant'),
+                initial: t('agent_welcome_message', `Hello, I am your Postla agent 🙌🏻.
               
 I can help write, refine, and schedule a post or multiple posts to your connected channels.
 
@@ -142,10 +207,11 @@ You can see your previous conversations from the right menu.
 
 You can also use me as an MCP Server, check Settings >> Agents / Dev
 `),
-            }}
-            UserMessage={Message}
-            Input={NewInput}
-          />
+              }}
+              UserMessage={Message}
+              Input={NewInput}
+            />
+          </div>
         </div>
       </div>
     </CopilotKit>

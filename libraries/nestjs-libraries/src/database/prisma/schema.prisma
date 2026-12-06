@@ -1957,3 +1957,11 @@ model EarlyAccessWaitlist {
   @@index([createdAt])
   @@map("early_access_waitlist")
 }
+
+model SystemConfig {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_config")
+}

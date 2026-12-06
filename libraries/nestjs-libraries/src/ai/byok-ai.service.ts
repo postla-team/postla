@@ -1,8 +1,11 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import OpenAI from 'openai';
 import { createOpenAI, OpenAIProvider } from '@ai-sdk/openai';
+import dayjs from 'dayjs';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { getTierPricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { getSsrfSafeFetch } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 import {
@@ -13,6 +16,11 @@ import {
 
 export const BYOK_AI_INTERNAL_ID = 'byok-ai';
 export const BYOK_AI_IDENTIFIER = 'byok-ai';
+export const SERVER_AI_CONFIG_KEY = 'server_ai_config';
+
+const SERVER_AI_COOLDOWN_MS = 60_000;
+const providerCooldowns = new Map<string, number>();
+const serverAiLogger = new Logger('ServerAI');
 
 export interface ResolvedByokAiConfig {
   source: 'byok' | 'server';
@@ -23,6 +31,52 @@ export interface ResolvedByokAiConfig {
   extraHeaders?: Record<string, string>;
 }
 
+export interface ServerAiQuotaInfo {
+  used: number;
+  limit: number;
+  remaining: number;
+  month: string;
+  unlimited: boolean;
+}
+
+export interface ResolvedAiExecutionPlan {
+  source: 'byok' | 'server';
+  primary: ResolvedByokAiConfig;
+  chain: ResolvedByokAiConfig[];
+}
+
+export interface ServerAiSlotConfig {
+  provider: ByokAiProviderId;
+  enabled: boolean;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  model: string;
+  baseUrl?: string;
+}
+
+export interface ServerAiConfig {
+  enabled: boolean;
+  slots: ServerAiSlotConfig[];
+}
+
+export interface PublicServerAiSlot {
+  provider: ByokAiProviderId;
+  enabled: boolean;
+  model: string;
+  baseUrl: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string | null;
+  keySource: 'db' | 'env' | 'none';
+  cooldownRemainingSec: number;
+}
+
+export interface PublicServerAiConfig {
+  enabled: boolean;
+  configured: boolean;
+  slots: PublicServerAiSlot[];
+  defaultBaseUrls?: Partial<Record<ByokAiProviderId, string>>;
+}
+
 export interface PublicByokAiConfig {
   configured: boolean;
   source: 'byok' | 'server' | 'none';
@@ -30,6 +84,8 @@ export interface PublicByokAiConfig {
   model: string | null;
   baseUrl: string | null;
   apiKeyMasked: string | null;
+  fallbackCount?: number;
+  quota?: ServerAiQuotaInfo;
 }
 
 export interface SaveByokAiPayload {
@@ -60,12 +116,46 @@ interface StoredByokAiPayload {
   baseUrl?: string;
 }
 
+function createProviderFetch(provider: ByokAiProviderId): typeof fetch {
+  const baseFetch = getSsrfSafeFetch();
+  if (provider !== 'openrouter') {
+    return baseFetch;
+  }
+
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = (init?.method || 'POST').toUpperCase();
+    if (method === 'POST' && typeof init?.body === 'string') {
+      try {
+        const parsed = JSON.parse(init.body);
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray(parsed.tools) &&
+          parsed.tools.length > 0
+        ) {
+          parsed.provider = {
+            ...(parsed.provider || {}),
+            require_parameters: true,
+          };
+          return baseFetch(input, {
+            ...init,
+            body: JSON.stringify(parsed),
+          });
+        }
+      } catch {
+        // Ignore JSON parse issues and forward request untouched
+      }
+    }
+    return baseFetch(input, init);
+  }) as typeof fetch;
+}
+
 export function createByokOpenAIClient(creds: ResolvedByokAiConfig): OpenAI {
   return new OpenAI({
     apiKey: creds.apiKey || 'ollama',
     baseURL: creds.baseUrl,
     defaultHeaders: creds.extraHeaders,
-    fetch: getSsrfSafeFetch(),
+    fetch: createProviderFetch(creds.provider),
     timeout: 45_000,
   });
 }
@@ -77,8 +167,180 @@ export function createByokAiSdkModel(
     apiKey: creds.apiKey || 'ollama',
     baseURL: creds.baseUrl,
     headers: creds.extraHeaders,
-    fetch: getSsrfSafeFetch(),
+    fetch: createProviderFetch(creds.provider),
   }).chat(creds.model);
+}
+
+function slotCooldownKey(provider: string, model: string): string {
+  return `${provider}::${model}`;
+}
+
+function getSlotCooldownRemainingSec(provider: string, model: string): number {
+  const expiresAt = providerCooldowns.get(slotCooldownKey(provider, model));
+  if (!expiresAt) {
+    return 0;
+  }
+  const diff = expiresAt - Date.now();
+  if (diff <= 0) {
+    providerCooldowns.delete(slotCooldownKey(provider, model));
+    return 0;
+  }
+  return Math.ceil(diff / 1000);
+}
+
+function markSlotCooldown(provider: string, model: string) {
+  providerCooldowns.set(
+    slotCooldownKey(provider, model),
+    Date.now() + SERVER_AI_COOLDOWN_MS
+  );
+}
+
+export function orderActiveCandidates(
+  chain: ResolvedByokAiConfig[]
+): ResolvedByokAiConfig[] {
+  if (chain.length <= 1) {
+    return chain;
+  }
+  const now = Date.now();
+  const ready: ResolvedByokAiConfig[] = [];
+  const cooling: ResolvedByokAiConfig[] = [];
+  for (const item of chain) {
+    const key = slotCooldownKey(item.provider, item.model);
+    const expiresAt = providerCooldowns.get(key) || 0;
+    if (expiresAt > now) {
+      cooling.push(item);
+    } else {
+      if (expiresAt) {
+        providerCooldowns.delete(key);
+      }
+      ready.push(item);
+    }
+  }
+  return [...ready, ...cooling];
+}
+
+export function createFallbackAiSdkModel(
+  chain: ResolvedByokAiConfig[]
+): ReturnType<OpenAIProvider['chat']> {
+  if (chain.length <= 1) {
+    return createByokAiSdkModel(chain[0]);
+  }
+
+  const runWithFallback = async <T>(
+    kind: 'doGenerate' | 'doStream',
+    invoke: (model: ReturnType<OpenAIProvider['chat']>) => PromiseLike<T>
+  ): Promise<T> => {
+    const candidates = orderActiveCandidates(chain);
+    let lastError: unknown;
+    for (let i = 0; i < candidates.length; i++) {
+      const cand = candidates[i];
+      try {
+        return await invoke(createByokAiSdkModel(cand));
+      } catch (err: any) {
+        lastError = err;
+        markSlotCooldown(cand.provider, cand.model);
+        serverAiLogger.warn(
+          `[ServerAI] ${kind} failed on ${cand.provider}/${cand.model}: ${
+            err?.message || err
+          }`
+        );
+      }
+    }
+    throw lastError;
+  };
+
+  return {
+    specificationVersion: 'v2',
+    provider: chain[0].provider,
+    modelId: chain[0].model,
+    supportedUrls: {},
+    doGenerate: (options) =>
+      runWithFallback('doGenerate', (model) => model.doGenerate(options)),
+    doStream: (options) =>
+      runWithFallback('doStream', (model) => model.doStream(options)),
+  };
+}
+
+export function createFallbackOpenAIClient(
+  chain: ResolvedByokAiConfig[]
+): OpenAI {
+  if (chain.length <= 1) {
+    return createByokOpenAIClient(chain[0]);
+  }
+
+  const primary = orderActiveCandidates(chain)[0] || chain[0];
+  const baseClient = createByokOpenAIClient(primary);
+
+  const completionsProxy = new Proxy(baseClient.chat.completions, {
+    get(target, prop, receiver) {
+      if (prop === 'create') {
+        return async (params: any, options?: any) => {
+          const candidates = orderActiveCandidates(chain);
+          let lastError: unknown;
+          for (const cand of candidates) {
+            try {
+              const client = createByokOpenAIClient(cand);
+              return await client.chat.completions.create(
+                { ...params, model: cand.model },
+                options
+              );
+            } catch (err: any) {
+              lastError = err;
+              markSlotCooldown(cand.provider, cand.model);
+              serverAiLogger.warn(
+                `[ServerAI] chat.completions.create failed on ${cand.provider}/${cand.model}: ${
+                  err?.message || err
+                }`
+              );
+            }
+          }
+          throw lastError;
+        };
+      }
+
+      if (prop === 'stream') {
+        return (params: any, options?: any) => {
+          const cand = orderActiveCandidates(chain)[0] || chain[0];
+          const client = createByokOpenAIClient(cand);
+          const stream = client.chat.completions.stream(
+            { ...params, model: cand.model },
+            options
+          );
+          if (typeof (stream as any)?.on === 'function') {
+            (stream as any).on('error', (err: any) => {
+              markSlotCooldown(cand.provider, cand.model);
+              serverAiLogger.warn(
+                `[ServerAI] chat.completions.stream failed on ${cand.provider}/${cand.model}: ${
+                  err?.message || err
+                }`
+              );
+            });
+          }
+          return stream;
+        };
+      }
+
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+
+  const chatProxy = new Proxy(baseClient.chat, {
+    get(target, prop, receiver) {
+      if (prop === 'completions') {
+        return completionsProxy;
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+
+  return new Proxy(baseClient, {
+    get(target, prop, receiver) {
+      if (prop === 'chat') {
+        return chatProxy;
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
 }
 
 @Injectable()
@@ -88,7 +350,10 @@ export class ByokAiService {
     models: ByokRemoteModel[];
   } | null = null;
 
-  constructor(private _thirdParty: PrismaRepository<'thirdParty'>) {}
+  constructor(
+    private _thirdParty: PrismaRepository<'thirdParty'>,
+    private _systemConfig: PrismaRepository<'systemConfig'>
+  ) {}
 
   private maskApiKey(key?: string): string | null {
     const trimmed = key?.trim();
@@ -137,7 +402,326 @@ export class ByokAiService {
     }
   }
 
-  async getPublicConfig(orgId: string): Promise<PublicByokAiConfig> {
+  private getEnvKeyForProvider(provider: ByokAiProviderId): string {
+    switch (provider) {
+      case 'cloudflare':
+        return process.env.SERVER_CLOUDFLARE_AI_API_KEY?.trim() || '';
+      case 'openrouter':
+        return process.env.SERVER_OPENROUTER_API_KEY?.trim() || '';
+      case 'zai':
+        return process.env.SERVER_ZAI_API_KEY?.trim() || '';
+      case 'nvidia':
+        return process.env.SERVER_NVIDIA_API_KEY?.trim() || '';
+      case 'ollama':
+        return process.env.SERVER_OLLAMA_API_KEY?.trim() || '';
+      case 'gemini':
+        return process.env.SERVER_GEMINI_API_KEY?.trim() || '';
+      case 'groq':
+        return process.env.SERVER_GROQ_API_KEY?.trim() || '';
+      case 'openai':
+        return (
+          process.env.SERVER_OPENAI_API_KEY?.trim() ||
+          process.env.OPENAI_API_KEY?.trim() ||
+          ''
+        );
+    }
+  }
+
+  private getEnvModelForProvider(provider: ByokAiProviderId): string {
+    const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+    switch (provider) {
+      case 'cloudflare':
+        return (
+          process.env.SERVER_CLOUDFLARE_AI_MODEL?.trim() ||
+          providerConfig.defaultModel
+        );
+      case 'openrouter':
+        return (
+          process.env.SERVER_OPENROUTER_MODEL?.trim() ||
+          providerConfig.defaultModel
+        );
+      case 'zai':
+        return (
+          process.env.SERVER_ZAI_MODEL?.trim() || providerConfig.defaultModel
+        );
+      case 'nvidia':
+        return (
+          process.env.SERVER_NVIDIA_MODEL?.trim() || providerConfig.defaultModel
+        );
+      case 'ollama':
+        return (
+          process.env.SERVER_OLLAMA_MODEL?.trim() || providerConfig.defaultModel
+        );
+      case 'gemini':
+        return (
+          process.env.SERVER_GEMINI_MODEL?.trim() || providerConfig.defaultModel
+        );
+      case 'groq':
+        return (
+          process.env.SERVER_GROQ_MODEL?.trim() || providerConfig.defaultModel
+        );
+      case 'openai':
+        return (
+          process.env.SERVER_OPENAI_MODEL?.trim() ||
+          process.env.OPENAI_MODEL?.trim() ||
+          providerConfig.defaultModel
+        );
+    }
+  }
+
+  private getEnvBaseUrlForProvider(provider: ByokAiProviderId): string {
+    const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+    if (provider === 'cloudflare') {
+      const explicit = process.env.SERVER_CLOUDFLARE_AI_BASE_URL?.trim();
+      if (explicit) {
+        return explicit.replace(/\/+$/, '');
+      }
+      const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+      if (accountId) {
+        return `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`;
+      }
+      return '';
+    }
+    if (provider === 'ollama') {
+      return (
+        process.env.SERVER_OLLAMA_BASE_URL?.trim() || providerConfig.baseUrl
+      ).replace(/\/+$/, '');
+    }
+    return providerConfig.baseUrl;
+  }
+
+  private getEnvServerSlots(): ServerAiSlotConfig[] {
+    const rawOrder =
+      process.env.SERVER_AI_FALLBACK_ORDER ||
+      'cloudflare,openrouter,zai,groq,gemini,nvidia,openai,ollama';
+    const order = rawOrder
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s): s is ByokAiProviderId => s in BYOK_AI_PROVIDER_MAP);
+
+    const uniqueOrder = Array.from(new Set(order));
+    const slots: ServerAiSlotConfig[] = [];
+
+    for (const provider of uniqueOrder) {
+      const apiKey = this.getEnvKeyForProvider(provider);
+      const explicitOllamaUrl = process.env.SERVER_OLLAMA_BASE_URL?.trim();
+      const cloudflareUrl =
+        provider === 'cloudflare'
+          ? this.getEnvBaseUrlForProvider('cloudflare')
+          : '';
+      const isConfigured =
+        provider === 'ollama'
+          ? Boolean(explicitOllamaUrl || apiKey)
+          : provider === 'cloudflare'
+          ? Boolean(apiKey && cloudflareUrl)
+          : Boolean(apiKey);
+      if (!isConfigured) {
+        continue;
+      }
+
+      slots.push({
+        provider,
+        enabled: true,
+        apiKey,
+        model: this.getEnvModelForProvider(provider),
+        ...(provider === 'ollama'
+          ? { baseUrl: this.getEnvBaseUrlForProvider('ollama') }
+          : provider === 'cloudflare'
+          ? { baseUrl: cloudflareUrl }
+          : {}),
+      });
+    }
+
+    return slots;
+  }
+
+  private async getStoredServerConfig(): Promise<ServerAiConfig | null> {
+    const row = await this._systemConfig.model.systemConfig.findUnique({
+      where: { key: SERVER_AI_CONFIG_KEY },
+    });
+    if (!row?.value) {
+      return null;
+    }
+
+    try {
+      const decrypted = AuthService.fixedDecryption(row.value);
+      const parsed = JSON.parse(decrypted) as Partial<ServerAiConfig>;
+      if (!Array.isArray(parsed?.slots)) {
+        return null;
+      }
+      const validSlots = parsed.slots.filter(
+        (s): s is ServerAiSlotConfig =>
+          Boolean(s?.provider && s.provider in BYOK_AI_PROVIDER_MAP && s.model)
+      );
+      return {
+        enabled: parsed.enabled !== false,
+        slots: validSlots,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async getEffectiveServerSlots(): Promise<{
+    enabled: boolean;
+    slots: Array<{
+      slot: ServerAiSlotConfig;
+      resolvedKey: string;
+      keySource: 'db' | 'env' | 'none';
+      baseUrl: string;
+    }>;
+  }> {
+    const stored = await this.getStoredServerConfig();
+    if (stored) {
+      const slots = stored.slots.map((slot) => {
+        const providerConfig = BYOK_AI_PROVIDER_MAP[slot.provider];
+        const dbKey = slot.apiKey?.trim() || '';
+        const envKey = slot.clearApiKey
+          ? ''
+          : this.getEnvKeyForProvider(slot.provider);
+        const resolvedKey = dbKey || envKey;
+        const keySource: 'db' | 'env' | 'none' = dbKey
+          ? 'db'
+          : envKey
+          ? 'env'
+          : 'none';
+        const baseUrl = (
+          providerConfig.requiresBaseUrl
+            ? slot.baseUrl?.trim() ||
+              this.getEnvBaseUrlForProvider(slot.provider) ||
+              providerConfig.baseUrl
+            : providerConfig.baseUrl
+        ).replace(/\/+$/, '');
+        return {
+          slot,
+          resolvedKey,
+          keySource,
+          baseUrl,
+        };
+      });
+      return { enabled: stored.enabled, slots };
+    }
+
+    const envSlots = this.getEnvServerSlots();
+    return {
+      enabled: envSlots.length > 0,
+      slots: envSlots.map((slot) => {
+        const providerConfig = BYOK_AI_PROVIDER_MAP[slot.provider];
+        const resolvedKey = slot.apiKey?.trim() || '';
+        return {
+          slot,
+          resolvedKey,
+          keySource: resolvedKey ? 'env' : 'none',
+          baseUrl: (
+            providerConfig.requiresBaseUrl
+              ? slot.baseUrl?.trim() ||
+                this.getEnvBaseUrlForProvider(slot.provider) ||
+                providerConfig.baseUrl
+              : providerConfig.baseUrl
+          ).replace(/\/+$/, ''),
+        };
+      }),
+    };
+  }
+
+  private toActiveResolvedServerChain(
+    effective: Awaited<ReturnType<ByokAiService['getEffectiveServerSlots']>>
+  ): ResolvedByokAiConfig[] {
+    if (!effective.enabled) {
+      return [];
+    }
+    const chain: ResolvedByokAiConfig[] = [];
+    for (const item of effective.slots) {
+      if (!item.slot.enabled) {
+        continue;
+      }
+      const providerConfig = BYOK_AI_PROVIDER_MAP[item.slot.provider];
+      if (providerConfig.requiresApiKey && !item.resolvedKey) {
+        continue;
+      }
+      if (!item.baseUrl || !item.slot.model?.trim()) {
+        continue;
+      }
+      chain.push({
+        source: 'server',
+        provider: item.slot.provider,
+        apiKey: item.resolvedKey,
+        model: item.slot.model.trim(),
+        baseUrl: item.baseUrl,
+        extraHeaders: providerConfig.extraHeaders,
+      });
+    }
+    return chain;
+  }
+
+  async getServerAiQuota(
+    orgId: string,
+    tier = 'FREE',
+    isByok = false
+  ): Promise<ServerAiQuotaInfo> {
+    const month = dayjs().format('YYYY-MM');
+    if (isByok) {
+      return {
+        used: 0,
+        limit: 0,
+        remaining: -1,
+        month,
+        unlimited: true,
+      };
+    }
+
+    const limit = getTierPricing(tier).ai_messages_per_month;
+    const key = `server_ai_usage:${orgId}:${month}`;
+    const rawUsed = await ioRedis.get(key).catch(() => null);
+    const used = Math.max(0, Number(rawUsed || 0) || 0);
+    return {
+      used,
+      limit,
+      remaining: Math.max(0, limit - used),
+      month,
+      unlimited: false,
+    };
+  }
+
+  async consumeServerAiMessage(
+    orgId: string,
+    tier = 'FREE'
+  ): Promise<ServerAiQuotaInfo> {
+    const month = dayjs().format('YYYY-MM');
+    const limit = getTierPricing(tier).ai_messages_per_month;
+    const key = `server_ai_usage:${orgId}:${month}`;
+    const used = await ioRedis.incr(key);
+    if (used === 1) {
+      await ioRedis.expire(key, 35 * 24 * 60 * 60);
+    }
+
+    if (used > limit) {
+      await ioRedis.decr(key).catch(() => {});
+      throw new HttpException(
+        {
+          error: 'AI_QUOTA_EXCEEDED',
+          used: limit,
+          limit,
+          month,
+          message: `Aylık yerleşik AI mesaj kotanız doldu (${limit}/${limit}). Paket yükseltebilir veya Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınızı bağlayarak sınırsız devam edebilirsiniz.`,
+        },
+        429
+      );
+    }
+
+    return {
+      used,
+      limit,
+      remaining: Math.max(0, limit - used),
+      month,
+      unlimited: false,
+    };
+  }
+
+  async getPublicConfig(
+    orgId: string,
+    tier = 'FREE'
+  ): Promise<PublicByokAiConfig> {
     const stored = await this.getStoredConfig(orgId);
     if (stored) {
       return {
@@ -147,17 +731,23 @@ export class ByokAiService {
         model: stored.model,
         baseUrl: stored.baseUrl || null,
         apiKeyMasked: this.maskApiKey(stored.apiKey),
+        quota: await this.getServerAiQuota(orgId, tier, true),
       };
     }
 
-    if (process.env.OPENAI_API_KEY) {
+    const effective = await this.getEffectiveServerSlots();
+    const chain = this.toActiveResolvedServerChain(effective);
+    if (chain.length > 0) {
+      const primary = chain[0];
       return {
         configured: true,
         source: 'server',
-        provider: 'openai',
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        provider: primary.provider,
+        model: primary.model,
         baseUrl: null,
         apiKeyMasked: null,
+        fallbackCount: chain.length,
+        quota: await this.getServerAiQuota(orgId, tier, false),
       };
     }
 
@@ -168,12 +758,12 @@ export class ByokAiService {
       model: null,
       baseUrl: null,
       apiKeyMasked: null,
+      fallbackCount: 0,
+      quota: await this.getServerAiQuota(orgId, tier, false),
     };
   }
 
-  async getResolvedCredentials(
-    orgId: string
-  ): Promise<ResolvedByokAiConfig | null> {
+  async getResolvedChain(orgId: string): Promise<ResolvedAiExecutionPlan | null> {
     const stored = await this.getStoredConfig(orgId);
     if (stored) {
       const providerConfig = BYOK_AI_PROVIDER_MAP[stored.provider];
@@ -185,7 +775,7 @@ export class ByokAiService {
         return null;
       }
 
-      return {
+      const byokCreds: ResolvedByokAiConfig = {
         source: 'byok',
         provider: stored.provider,
         apiKey: stored.apiKey,
@@ -193,20 +783,251 @@ export class ByokAiService {
         baseUrl,
         extraHeaders: providerConfig.extraHeaders,
       };
+      return {
+        source: 'byok',
+        primary: byokCreds,
+        chain: [byokCreds],
+      };
     }
 
-    if (process.env.OPENAI_API_KEY) {
-      const openaiConfig = BYOK_AI_PROVIDER_MAP.openai;
+    const effective = await this.getEffectiveServerSlots();
+    const chain = this.toActiveResolvedServerChain(effective);
+    if (chain.length > 0) {
       return {
         source: 'server',
-        provider: 'openai',
-        apiKey: process.env.OPENAI_API_KEY,
-        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        baseUrl: openaiConfig.baseUrl,
+        primary: chain[0],
+        chain,
       };
     }
 
     return null;
+  }
+
+  async getResolvedCredentials(
+    orgId: string
+  ): Promise<ResolvedByokAiConfig | null> {
+    const plan = await this.getResolvedChain(orgId);
+    return plan ? plan.primary : null;
+  }
+
+  async getAdminServerAiConfig(): Promise<PublicServerAiConfig> {
+    const effective = await this.getEffectiveServerSlots();
+    const activeChain = this.toActiveResolvedServerChain(effective);
+    const defaultCloudflareUrl = this.getEnvBaseUrlForProvider('cloudflare');
+    const defaultOllamaUrl = this.getEnvBaseUrlForProvider('ollama');
+    return {
+      enabled: effective.enabled,
+      configured: activeChain.length > 0,
+      slots: effective.slots.map(({ slot, resolvedKey, keySource, baseUrl }) => ({
+        provider: slot.provider,
+        enabled: slot.enabled,
+        model: slot.model,
+        baseUrl,
+        hasApiKey: Boolean(resolvedKey),
+        apiKeyMasked: this.maskApiKey(resolvedKey),
+        keySource,
+        cooldownRemainingSec: getSlotCooldownRemainingSec(
+          slot.provider,
+          slot.model
+        ),
+      })),
+      defaultBaseUrls: {
+        ...(defaultCloudflareUrl ? { cloudflare: defaultCloudflareUrl } : {}),
+        ...(defaultOllamaUrl ? { ollama: defaultOllamaUrl } : {}),
+      },
+    };
+  }
+
+  async saveAdminServerAiConfig(
+    payload: ServerAiConfig
+  ): Promise<PublicServerAiConfig> {
+    if (!Array.isArray(payload?.slots)) {
+      throw new HttpException('Geçerli sağlayıcı listesi gönderilmelidir.', 400);
+    }
+
+    const existing = await this.getStoredServerConfig();
+    const normalizedSlots: ServerAiSlotConfig[] = [];
+
+    for (const rawSlot of payload.slots) {
+      const provider = rawSlot?.provider;
+      if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
+        throw new HttpException('Geçersiz AI sağlayıcı.', 400);
+      }
+
+      const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+      const model = rawSlot?.model?.trim();
+      if (!model || model.length > 160) {
+        throw new HttpException(
+          `${providerConfig.name} için geçerli bir model adı giriniz.`,
+          400
+        );
+      }
+
+      let baseUrl = providerConfig.baseUrl;
+      if (providerConfig.requiresBaseUrl) {
+        const rawUrl = (
+          rawSlot?.baseUrl?.trim() ||
+          this.getEnvBaseUrlForProvider(provider) ||
+          providerConfig.baseUrl
+        ).replace(/\/+$/, '');
+        if (!rawUrl) {
+          throw new HttpException(
+            `${providerConfig.name} için HTTPS endpoint URL gereklidir.`,
+            400
+          );
+        }
+        const isSafe = await isSafePublicHttpsUrl(rawUrl);
+        if (!isSafe) {
+          throw new HttpException(
+            `${providerConfig.name}: yalnızca internete açık HTTPS URL desteklenir.`,
+            400
+          );
+        }
+        baseUrl = rawUrl;
+      }
+
+      let apiKey = rawSlot?.clearApiKey ? '' : rawSlot?.apiKey?.trim() || '';
+      if (!rawSlot?.clearApiKey && !apiKey && existing?.slots) {
+        const previous = existing.slots.find(
+          (s) => s.provider === provider && s.apiKey
+        );
+        if (previous?.apiKey) {
+          apiKey = previous.apiKey;
+        }
+      }
+
+      normalizedSlots.push({
+        provider,
+        enabled: rawSlot.enabled !== false,
+        model,
+        ...(apiKey ? { apiKey } : {}),
+        ...(rawSlot.clearApiKey ? { clearApiKey: true } : {}),
+        ...(providerConfig.requiresBaseUrl ? { baseUrl } : {}),
+      });
+    }
+
+    const toStore: ServerAiConfig = {
+      enabled: Boolean(payload.enabled),
+      slots: normalizedSlots,
+    };
+
+    const encrypted = AuthService.fixedEncryption(JSON.stringify(toStore));
+    await this._systemConfig.model.systemConfig.upsert({
+      where: { key: SERVER_AI_CONFIG_KEY },
+      create: { key: SERVER_AI_CONFIG_KEY, value: encrypted },
+      update: { value: encrypted },
+    });
+
+    providerCooldowns.clear();
+    return this.getAdminServerAiConfig();
+  }
+
+  async testServerSlot(slot: Partial<ServerAiSlotConfig>): Promise<{
+    ok: boolean;
+    provider?: ByokAiProviderId;
+    model?: string;
+    latencyMs?: number;
+    reply?: string;
+    error?: string;
+  }> {
+    const provider = slot?.provider;
+    if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
+      return { ok: false, error: 'Geçersiz AI sağlayıcı.' };
+    }
+
+    const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+    const model = slot?.model?.trim() || providerConfig.defaultModel;
+
+    let baseUrl = providerConfig.baseUrl;
+    if (providerConfig.requiresBaseUrl) {
+      const rawUrl = (
+        slot?.baseUrl?.trim() ||
+        this.getEnvBaseUrlForProvider(provider) ||
+        providerConfig.baseUrl
+      ).replace(/\/+$/, '');
+      if (!rawUrl || !(await isSafePublicHttpsUrl(rawUrl))) {
+        return {
+          ok: false,
+          provider,
+          model,
+          error: 'Geçerli bir herkese açık HTTPS URL giriniz.',
+        };
+      }
+      baseUrl = rawUrl;
+    }
+
+    let apiKey = slot?.clearApiKey ? '' : slot?.apiKey?.trim() || '';
+    if (!slot?.clearApiKey && !apiKey) {
+      const stored = await this.getStoredServerConfig();
+      const prev = stored?.slots.find((s) => s.provider === provider && s.apiKey);
+      apiKey = prev?.apiKey || this.getEnvKeyForProvider(provider);
+    }
+
+    if (providerConfig.requiresApiKey && !apiKey) {
+      return { ok: false, provider, model, error: 'API anahtarı gereklidir.' };
+    }
+
+    return this.pingProvider({
+      source: 'server',
+      provider,
+      apiKey,
+      model,
+      baseUrl,
+      extraHeaders: providerConfig.extraHeaders,
+    });
+  }
+
+  async listServerProviderModels(
+    body: ListByokModelsPayload
+  ): Promise<ListByokModelsResponse> {
+    const provider = body?.provider;
+    if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
+      return {
+        ok: false,
+        provider: 'openrouter',
+        models: [],
+        error: 'Geçersiz AI sağlayıcı.',
+      };
+    }
+
+    const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+    const stored = await this.getStoredServerConfig();
+    const prevSlot = stored?.slots.find((s) => s.provider === provider);
+
+    let baseUrl = providerConfig.baseUrl;
+    if (providerConfig.requiresBaseUrl) {
+      const rawUrl = (
+        body?.baseUrl?.trim() ||
+        prevSlot?.baseUrl?.trim() ||
+        this.getEnvBaseUrlForProvider(provider) ||
+        providerConfig.baseUrl
+      ).replace(/\/+$/, '');
+      if (!rawUrl) {
+        return {
+          ok: false,
+          provider,
+          models: [],
+          error: 'Modelleri çekmek için önce HTTPS Endpoint URL girin.',
+        };
+      }
+      if (!(await isSafePublicHttpsUrl(rawUrl))) {
+        return {
+          ok: false,
+          provider,
+          models: [],
+          error:
+            'Yalnızca internete açık HTTPS URL desteklenir (localhost/özel IP kullanılamaz).',
+        };
+      }
+      baseUrl = rawUrl;
+    }
+
+    const apiKey =
+      body?.apiKey?.trim() ||
+      prevSlot?.apiKey ||
+      this.getEnvKeyForProvider(provider);
+
+    return this.fetchProviderModels(provider, apiKey, baseUrl);
   }
 
   private async validateAndNormalizeInput(
@@ -319,6 +1140,49 @@ export class ByokAiService {
     return this.getPublicConfig(orgId);
   }
 
+  private async pingProvider(creds: ResolvedByokAiConfig): Promise<{
+    ok: boolean;
+    provider?: ByokAiProviderId;
+    model?: string;
+    latencyMs?: number;
+    reply?: string;
+    error?: string;
+  }> {
+    const startedAt = Date.now();
+    try {
+      const client = createByokOpenAIClient(creds);
+      const completion = await client.chat.completions.create(
+        {
+          model: creds.model,
+          messages: [{ role: 'user', content: 'Reply with OK' }],
+          max_tokens: 16,
+        },
+        { timeout: 15_000 }
+      );
+      const reply = completion.choices?.[0]?.message?.content?.trim() || 'OK';
+      return {
+        ok: true,
+        provider: creds.provider,
+        model: creds.model,
+        latencyMs: Date.now() - startedAt,
+        reply,
+      };
+    } catch (err: any) {
+      const status = err?.status ? ` (HTTP ${err.status})` : '';
+      const rawMessage =
+        err?.error?.message ||
+        err?.message ||
+        'Bağlantı testi başarısız oldu.';
+      return {
+        ok: false,
+        provider: creds.provider,
+        model: creds.model,
+        latencyMs: Date.now() - startedAt,
+        error: `${String(rawMessage).slice(0, 240)}${status}`,
+      };
+    }
+  }
+
   async testConnection(
     orgId: string,
     body?: Partial<SaveByokAiPayload>
@@ -326,6 +1190,7 @@ export class ByokAiService {
     ok: boolean;
     provider?: ByokAiProviderId;
     model?: string;
+    latencyMs?: number;
     reply?: string;
     error?: string;
   }> {
@@ -348,36 +1213,7 @@ export class ByokAiService {
       };
     }
 
-    try {
-      const client = createByokOpenAIClient(creds);
-      const completion = await client.chat.completions.create(
-        {
-          model: creds.model,
-          messages: [{ role: 'user', content: 'Reply with OK' }],
-          max_tokens: 16,
-        },
-        { timeout: 15_000 }
-      );
-      const reply = completion.choices?.[0]?.message?.content?.trim() || 'OK';
-      return {
-        ok: true,
-        provider: creds.provider,
-        model: creds.model,
-        reply,
-      };
-    } catch (err: any) {
-      const status = err?.status ? ` (HTTP ${err.status})` : '';
-      const rawMessage =
-        err?.error?.message ||
-        err?.message ||
-        'Bağlantı testi başarısız oldu.';
-      return {
-        ok: false,
-        provider: creds.provider,
-        model: creds.model,
-        error: `${String(rawMessage).slice(0, 240)}${status}`,
-      };
-    }
+    return this.pingProvider(creds);
   }
 
   private normalizeRemoteModels(
@@ -387,8 +1223,20 @@ export class ByokAiService {
     const deduped = new Map<string, ByokRemoteModel>();
 
     for (const item of rawItems) {
-      let id = String(item?.id || item?.name || item?.model || '').trim();
+      let id = String(
+        provider === 'cloudflare'
+          ? item?.name || item?.id || item?.model || ''
+          : item?.id || item?.name || item?.model || ''
+      ).trim();
       if (!id) {
+        continue;
+      }
+
+      if (provider === 'cloudflare') {
+        if (!/^@(cf|hf)\//i.test(id)) {
+          continue;
+        }
+        deduped.set(id, { id, name: id });
         continue;
       }
 
@@ -586,6 +1434,16 @@ export class ByokAiService {
       apiKey = existing.apiKey;
     }
 
+    return this.fetchProviderModels(provider, apiKey, baseUrl);
+  }
+
+  private async fetchProviderModels(
+    provider: ByokAiProviderId,
+    apiKey: string,
+    baseUrl: string
+  ): Promise<ListByokModelsResponse> {
+    const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
+
     if (
       provider === 'openrouter' &&
       this.openRouterCatalogCache &&
@@ -619,13 +1477,31 @@ export class ByokAiService {
         ...(providerConfig.extraHeaders || {}),
         ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       };
-      const res = await safeFetch(`${baseUrl}/models`, {
+      const modelsUrl =
+        provider === 'cloudflare' &&
+        /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai(\/v1)?$/i.test(
+          baseUrl
+        )
+          ? `${baseUrl.replace(/\/v1\/?$/, '')}/models/search?task=Text%20Generation&per_page=100`
+          : `${baseUrl}/models`;
+
+      const res = await safeFetch(modelsUrl, {
         method: 'GET',
         headers,
         signal: AbortSignal.timeout(12_000),
       });
 
       if (!res.ok) {
+        if (provider === 'cloudflare' || provider === 'zai') {
+          return {
+            ok: true,
+            provider,
+            models: providerConfig.suggestedModels.map((id) => ({
+              id,
+              name: id,
+            })),
+          };
+        }
         const errBody = await res.text().catch(() => '');
         let detail = '';
         try {
@@ -648,8 +1524,13 @@ export class ByokAiService {
         ? json.data
         : Array.isArray(json?.models)
         ? json.models
+        : Array.isArray(json?.result)
+        ? json.result
         : [];
-      const models = this.normalizeRemoteModels(provider, rawItems);
+      let models = this.normalizeRemoteModels(provider, rawItems);
+      if (models.length === 0 && (provider === 'cloudflare' || provider === 'zai')) {
+        models = providerConfig.suggestedModels.map((id) => ({ id, name: id }));
+      }
 
       if (provider === 'openrouter' && models.length > 0) {
         this.openRouterCatalogCache = {

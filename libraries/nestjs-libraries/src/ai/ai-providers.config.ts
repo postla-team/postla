@@ -1,5 +1,7 @@
 export type ByokAiProviderId =
+  | 'cloudflare'
   | 'openrouter'
+  | 'zai'
   | 'gemini'
   | 'nvidia'
   | 'groq'
@@ -21,6 +23,7 @@ export interface ByokAiProviderConfig {
   badge: string;
   description: string;
   baseUrl: string;
+  baseUrlPlaceholder?: string;
   docsUrl: string;
   docsLabel: string;
   defaultModel: string;
@@ -31,6 +34,28 @@ export interface ByokAiProviderConfig {
 }
 
 export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare Workers AI',
+    badge: '10K Neuron/gün · Ticari · ZDR',
+    description:
+      'Cloudflare hesabınızla günlük 10.000 ücretsiz Neuron, ticari kullanım izni ve sıfır veri saklama (ZDR) ile 262K bağlamlı modelleri çalıştırın.',
+    baseUrl: '',
+    baseUrlPlaceholder:
+      'https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1',
+    docsUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+    docsLabel: 'dash.cloudflare.com',
+    defaultModel: '@cf/qwen/qwen3.8-27b',
+    suggestedModels: [
+      '@cf/qwen/qwen3.8-27b',
+      '@cf/openai/gpt-oss-120b',
+      '@cf/zai-org/glm-4.7-flash',
+      '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      '@cf/meta/llama-3.1-8b-instruct-fp8-fast',
+    ],
+    requiresBaseUrl: true,
+    requiresApiKey: true,
+  },
   {
     id: 'openrouter',
     name: 'OpenRouter',
@@ -43,10 +68,10 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     defaultModel: 'openrouter/free',
     suggestedModels: [
       'openrouter/free',
+      'nvidia/nemotron-3.5-lightning:free',
+      'nvidia/nemotron-3.5-super-vl:free',
       'google/gemma-4-31b-it:free',
-      'google/gemma-4-26b-a4b-it:free',
       'nvidia/nemotron-3-ultra-550b-a55b:free',
-      'openai/gpt-4o-mini',
     ],
     requiresBaseUrl: false,
     requiresApiKey: true,
@@ -54,6 +79,20 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
       'HTTP-Referer': 'https://usepostla.com',
       'X-Title': 'Postla',
     },
+  },
+  {
+    id: 'zai',
+    name: 'Z.ai (Zhipu GLM)',
+    badge: 'Ücretsiz Flash · 131K',
+    description:
+      'Kredi kartı gerektirmeden 131K bağlamlı GLM-4.7-Flash modelini ücretsiz kullanın (veri eğitimi yok).',
+    baseUrl: 'https://z.ai/api/paas/v4',
+    docsUrl: 'https://z.ai/manage-apikey/apikey-list',
+    docsLabel: 'z.ai',
+    defaultModel: 'glm-4.7-flash',
+    suggestedModels: ['glm-4.7-flash', 'glm-4.5-flash', 'glm-4.6v-flash'],
+    requiresBaseUrl: false,
+    requiresApiKey: true,
   },
   {
     id: 'gemini',
@@ -66,9 +105,10 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     docsLabel: 'aistudio.google.com/apikey',
     defaultModel: 'gemini-2.5-flash',
     suggestedModels: [
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
       'gemini-2.5-flash',
       'gemini-2.5-pro',
-      'gemini-2.0-flash',
     ],
     requiresBaseUrl: false,
     requiresApiKey: true,
@@ -82,12 +122,13 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     docsUrl: 'https://build.nvidia.com/explore/discover',
     docsLabel: 'build.nvidia.com',
-    defaultModel: 'meta/llama-3.3-70b-instruct',
+    defaultModel: 'deepseek-ai/deepseek-v4.1-flash',
     suggestedModels: [
+      'deepseek-ai/deepseek-v4.1-flash',
+      'z-ai/glm-5.3-flash',
+      'nvidia/nemotron-3.5-super-vl',
+      'moonshotai/kimi-k3',
       'meta/llama-3.3-70b-instruct',
-      'qwen/qwen2.5-72b-instruct',
-      'deepseek-ai/deepseek-r1',
-      'mistralai/mistral-large-2-instruct',
     ],
     requiresBaseUrl: false,
     requiresApiKey: true,
@@ -101,11 +142,12 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     docsUrl: 'https://console.groq.com/keys',
     docsLabel: 'console.groq.com/keys',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     suggestedModels: [
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3.8-27b',
       'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
-      'qwen-qwq-32b',
     ],
     requiresBaseUrl: false,
     requiresApiKey: true,
@@ -128,25 +170,25 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     name: 'Ollama / Özel Sunucu',
     badge: 'Uzak HTTPS',
     description:
-      'Ollama Cloud veya internete açık OpenAI-uyumlu HTTPS sunucunuzu bağlayın (localhost erişilemez).',
-    baseUrl: '',
+      'Ollama Cloud (https://ollama.com/v1) veya internete açık OpenAI-uyumlu HTTPS sunucunuzu bağlayın (localhost erişilemez).',
+    baseUrl: 'https://ollama.com/v1',
+    baseUrlPlaceholder: 'https://ollama.com/v1',
     docsUrl: 'https://ollama.com/settings/keys',
     docsLabel: 'ollama.com',
-    defaultModel: 'llama3.2',
-    suggestedModels: ['llama3.2', 'qwen2.5:14b', 'gemma3:12b', 'mistral'],
+    defaultModel: 'glm-5.3-flash',
+    suggestedModels: [
+      'glm-5.3-flash',
+      'deepseek-v4.1-flash',
+      'minimax-m3.1-flash',
+      'kimi-k3',
+      'qwen3',
+      'gpt-oss:120b-cloud',
+    ],
     requiresBaseUrl: true,
     requiresApiKey: false,
   },
 ] as const;
 
-export const BYOK_AI_PROVIDER_MAP: Record<
-  ByokAiProviderId,
-  ByokAiProviderConfig
-> = {
-  openrouter: BYOK_AI_PROVIDERS[0],
-  gemini: BYOK_AI_PROVIDERS[1],
-  nvidia: BYOK_AI_PROVIDERS[2],
-  groq: BYOK_AI_PROVIDERS[3],
-  openai: BYOK_AI_PROVIDERS[4],
-  ollama: BYOK_AI_PROVIDERS[5],
-};
+export const BYOK_AI_PROVIDER_MAP = Object.fromEntries(
+  BYOK_AI_PROVIDERS.map((provider) => [provider.id, provider])
+) as Record<ByokAiProviderId, ByokAiProviderConfig>;

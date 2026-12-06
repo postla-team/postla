@@ -155,6 +155,11 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
           'early_access_trigger_storage_quota',
           'Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 500 GB).'
         );
+      case 'ai_quota_limit':
+        return t(
+          'early_access_trigger_ai_quota',
+          'Aylık daha yüksek yerleşik AI mesaj kotası için paketini yükseltebilir ya da Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınla sınırsız kullanabilirsin.'
+        );
       default:
         return null;
     }

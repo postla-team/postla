@@ -16,6 +16,12 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
 import { WaitlistService } from '@gitroom/nestjs-libraries/database/prisma/waitlist/waitlist.service';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  ByokAiService,
+  ListByokModelsPayload,
+  ServerAiConfig,
+  ServerAiSlotConfig,
+} from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 import dayjs from 'dayjs';
 
 const ALLOWED_ADMIN_TIERS = ['FREE', 'STANDARD', 'TEAM', 'PRO', 'ULTIMATE'] as const;
@@ -27,7 +33,8 @@ export class AdminController {
     private _errorsService: ErrorsService,
     private _adminStatsService: AdminStatsService,
     private _waitlistService: WaitlistService,
-    private _prisma: PrismaService
+    private _prisma: PrismaService,
+    private _byokAiService: ByokAiService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -320,5 +327,38 @@ export class AdminController {
     });
 
     return { success: true, orgId, tier, period };
+  }
+
+  @Get('/ai-config')
+  async getServerAiConfig(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return this._byokAiService.getAdminServerAiConfig();
+  }
+
+  @Post('/ai-config')
+  async saveServerAiConfig(
+    @GetUserFromRequest() user: User,
+    @Body() body: ServerAiConfig
+  ) {
+    this.assertSuperAdmin(user);
+    return this._byokAiService.saveAdminServerAiConfig(body);
+  }
+
+  @Post('/ai-config/test')
+  async testServerAiSlot(
+    @GetUserFromRequest() user: User,
+    @Body() body: Partial<ServerAiSlotConfig>
+  ) {
+    this.assertSuperAdmin(user);
+    return this._byokAiService.testServerSlot(body);
+  }
+
+  @Post('/ai-config/models')
+  async listServerAiModels(
+    @GetUserFromRequest() user: User,
+    @Body() body: ListByokModelsPayload
+  ) {
+    this.assertSuperAdmin(user);
+    return this._byokAiService.listServerProviderModels(body);
   }
 }

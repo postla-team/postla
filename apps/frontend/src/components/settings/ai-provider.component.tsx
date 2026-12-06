@@ -34,6 +34,14 @@ interface AiProviderStatus {
   model: string | null;
   baseUrl: string | null;
   apiKeyMasked: string | null;
+  fallbackCount?: number;
+  quota?: {
+    used: number;
+    limit: number;
+    remaining: number;
+    month: string;
+    unlimited: boolean;
+  };
 }
 
 export const AiProviderComponent = () => {
@@ -384,10 +392,44 @@ export const AiProviderComponent = () => {
       )}
 
       {data?.configured && data.source === 'server' && (
-        <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[14px] text-[13px] text-newTextColor/80">
-          Şu anda sunucu varsayılan OpenAI yapılandırması aktif (
-          <code className="font-mono">{data.model}</code>). Aşağıdan kendi
-          sağlayıcınızı bağlayarak üzerine yazabilirsiniz.
+        <div className="rounded-[10px] border border-[#14B8A6]/35 bg-[#0F3D36]/35 p-[16px] flex flex-col gap-[10px]">
+          <div className="flex flex-wrap items-center justify-between gap-[8px]">
+            <div className="flex items-center gap-[8px]">
+              <span className="w-[8px] h-[8px] rounded-full bg-[#14B8A6]" />
+              <span className="text-[14px] font-[700] text-[#5EEAD4]">
+                Postla Yerleşik AI Aktif
+              </span>
+              {(data.fallbackCount || 0) > 1 && (
+                <span className="px-[8px] py-[2px] rounded-full bg-boxHover border border-newBorder text-[11px] font-[600] text-newTextColor/85">
+                  {data.fallbackCount} yedekli sağlayıcı zinciri
+                </span>
+              )}
+            </div>
+            {data.quota && !data.quota.unlimited && (
+              <span className="text-[12.5px] font-[600] text-newTextColor">
+                Bu ay: {data.quota.used} / {data.quota.limit} mesaj (Kalan:{' '}
+                {data.quota.remaining})
+              </span>
+            )}
+          </div>
+          {data.quota && !data.quota.unlimited && data.quota.limit > 0 && (
+            <div className="w-full h-[6px] rounded-full bg-newSep overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#14B8A6] transition-all"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((data.quota.used / data.quota.limit) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
+          )}
+          <div className="text-[12.5px] text-newTextColor/80">
+            Şu anda ek bir kurulum yapmadan Postla&apos;nın yerleşik AI asistanını
+            kullanıyorsunuz. Sınırsız kullanım ve özel model seçimi için
+            aşağıdan kendi API anahtarınızı (BYOK) bağlayabilirsiniz.
+          </div>
         </div>
       )}
 
@@ -464,7 +506,11 @@ export const AiProviderComponent = () => {
               value={baseUrl}
               disabled={isReadOnly}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://ollama.com/v1"
+              placeholder={
+                activeConfig.baseUrlPlaceholder ||
+                activeConfig.baseUrl ||
+                'https://ollama.com/v1'
+              }
               className="h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
             />
             <span className="text-[12px] text-textItemBlur">

@@ -1239,5 +1239,6 @@
   "storage_quota_exceeded_prefix": "Storage quota exceeded. Remaining space:",
   "select_or_upload_pictures_max_prefix": "Select or upload media (max per file:",
   "billing_max_video_upload": "max video upload per file",
-  "billing_media_storage": "media library storage"
+  "billing_media_storage": "media library storage",
+  "early_access_trigger_ai_quota": "Upgrade your plan for a higher monthly built-in AI quota, or connect your own API key under Settings → AI Provider for unlimited usage."
 }

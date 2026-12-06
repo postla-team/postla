@@ -11,6 +11,7 @@ export const FREE_PLAN_LIMITS = {
   maxImageSizeMb: 20,
   maxStorageMb: 2048,
   mediaRetentionDays: 30,
+  maxAiMessagesPerMonth: 20,
   features: {
     bulkUpload: false,
     teamMembers: false,

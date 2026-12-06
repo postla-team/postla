@@ -26,6 +26,7 @@ export interface PricingInnerInterface {
   max_image_size_mb: number;
   max_storage_mb: number;
   media_retention_days: number;
+  ai_messages_per_month: number;
 }
 export interface PricingInterface {
   [key: string]: PricingInnerInterface;
@@ -57,6 +58,7 @@ export const pricing: PricingInterface = {
     max_image_size_mb: FREE_PLAN_LIMITS.maxImageSizeMb,
     max_storage_mb: FREE_PLAN_LIMITS.maxStorageMb,
     media_retention_days: FREE_PLAN_LIMITS.mediaRetentionDays,
+    ai_messages_per_month: FREE_PLAN_LIMITS.maxAiMessagesPerMonth,
   },
   STANDARD: {
     current: 'STANDARD',
@@ -83,6 +85,7 @@ export const pricing: PricingInterface = {
     max_image_size_mb: 50,
     max_storage_mb: 25600,
     media_retention_days: 60,
+    ai_messages_per_month: 150,
   },
   TEAM: {
     current: 'TEAM',
@@ -109,6 +112,7 @@ export const pricing: PricingInterface = {
     max_image_size_mb: 50,
     max_storage_mb: 76800,
     media_retention_days: 90,
+    ai_messages_per_month: 400,
   },
   PRO: {
     current: 'PRO',
@@ -135,6 +139,7 @@ export const pricing: PricingInterface = {
     max_image_size_mb: 50,
     max_storage_mb: 204800,
     media_retention_days: 180,
+    ai_messages_per_month: 1000,
   },
   ULTIMATE: {
     current: 'ULTIMATE',
@@ -161,6 +166,7 @@ export const pricing: PricingInterface = {
     max_image_size_mb: 50,
     max_storage_mb: 512000,
     media_retention_days: 365,
+    ai_messages_per_month: 3000,
   },
 };
 

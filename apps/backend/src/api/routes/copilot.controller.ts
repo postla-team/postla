@@ -22,8 +22,10 @@ import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
 import {
   ByokAiService,
-  createByokOpenAIClient,
+  createFallbackOpenAIClient,
+  orderActiveCandidates,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
+import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 
 export type ChannelsContext = {
   integrations: string;
@@ -49,16 +51,35 @@ export class CopilotController {
     private _mastraService: MastraService,
     private _byokAiService: ByokAiService
   ) {}
+
+  private isAiGenerationRequest(body: any): boolean {
+    if (!body || typeof body !== 'object') {
+      return false;
+    }
+    return (
+      body.method === 'agent/run' ||
+      body.method === 'agent/suggest' ||
+      body.operationName === 'generateCopilotResponse'
+    );
+  }
+
+  private async resolveOrgTier(organizationId: string): Promise<string> {
+    const sub = await this._subscriptionService.getSubscriptionByOrganizationId(
+      organizationId
+    );
+    return (
+      sub?.subscriptionTier || (!isPlanLimitsEnforced() ? 'ULTIMATE' : 'FREE')
+    );
+  }
+
   @Post('/chat')
   async chatAgent(
     @Req() req: Request,
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    const creds = await this._byokAiService.getResolvedCredentials(
-      organization.id
-    );
-    if (!creds) {
+    const plan = await this._byokAiService.getResolvedChain(organization.id);
+    if (!plan) {
       res.status(400).json({
         error: 'AI_NOT_CONFIGURED',
         message: 'Configure an AI provider in Settings → AI Provider.',
@@ -66,13 +87,26 @@ export class CopilotController {
       return;
     }
 
+    if (plan.source === 'server' && this.isAiGenerationRequest(req.body)) {
+      try {
+        const tier = await this.resolveOrgTier(organization.id);
+        await this._byokAiService.consumeServerAiMessage(organization.id, tier);
+      } catch (err: any) {
+        res
+          .status(err?.getStatus?.() || 429)
+          .json(err?.getResponse?.() || { error: 'AI_QUOTA_EXCEEDED', message: err?.message });
+        return;
+      }
+    }
+
+    const activePrimary = orderActiveCandidates(plan.chain)[0] || plan.primary;
     const copilotRuntimeHandler = copilotRuntimeNodeHttpEndpoint({
       endpoint: '/copilot/chat',
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
-        openai: createByokOpenAIClient(creds),
-        model: creds.model,
+        openai: createFallbackOpenAIClient(plan.chain),
+        model: activePrimary.model,
         keepSystemRole: true,
       }),
     });
@@ -86,16 +120,27 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    const creds = await this._byokAiService.getResolvedCredentials(
-      organization.id
-    );
-    if (!creds) {
+    const plan = await this._byokAiService.getResolvedChain(organization.id);
+    if (!plan) {
       res.status(400).json({
         error: 'AI_NOT_CONFIGURED',
         message: 'Configure an AI provider in Settings → AI Provider.',
       });
       return;
     }
+
+    if (plan.source === 'server' && this.isAiGenerationRequest(req.body)) {
+      try {
+        const tier = await this.resolveOrgTier(organization.id);
+        await this._byokAiService.consumeServerAiMessage(organization.id, tier);
+      } catch (err: any) {
+        res
+          .status(err?.getStatus?.() || 429)
+          .json(err?.getResponse?.() || { error: 'AI_QUOTA_EXCEEDED', message: err?.message });
+        return;
+      }
+    }
+
     const mastra = await this._mastraService.mastra();
     const requestContext = new RequestContext<ChannelsContext>();
     requestContext.set(
@@ -105,7 +150,7 @@ export class CopilotController {
 
     requestContext.set('organization', JSON.stringify(organization));
     requestContext.set('ui', 'true');
-    requestContext.set('aiConfig', JSON.stringify(creds));
+    requestContext.set('aiConfig', JSON.stringify(plan.chain));
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,
@@ -117,13 +162,14 @@ export class CopilotController {
       agents,
     });
 
+    const activePrimary = orderActiveCandidates(plan.chain)[0] || plan.primary;
     const copilotRuntimeHandler = copilotRuntimeNodeHttpEndpoint({
       endpoint: '/copilot/agent',
       cors: copilotCors(),
       runtime,
       serviceAdapter: new OpenAIAdapter({
-        openai: createByokOpenAIClient(creds),
-        model: creds.model,
+        openai: createFallbackOpenAIClient(plan.chain),
+        model: activePrimary.model,
         keepSystemRole: true,
       }),
     });

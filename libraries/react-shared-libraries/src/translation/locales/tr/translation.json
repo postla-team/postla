@@ -1239,5 +1239,6 @@
   "storage_quota_exceeded_prefix": "Depolama kotası yetersiz. Kalan alan:",
   "select_or_upload_pictures_max_prefix": "Görsel veya video seç / yükle (dosya başına maks.",
   "billing_max_video_upload": "dosya başına maks. video",
-  "billing_media_storage": "medya kütüphanesi depolama"
+  "billing_media_storage": "medya kütüphanesi depolama",
+  "early_access_trigger_ai_quota": "Aylık daha yüksek yerleşik AI mesaj kotası için paketini yükseltebilir ya da Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınla sınırsız kullanabilirsin."
 }

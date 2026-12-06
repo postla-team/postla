@@ -26,13 +26,16 @@ import {
   ListByokModelsResponse,
   SaveByokAiPayload,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
+import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 
 @ApiTags('Settings')
 @Controller('/settings')
 export class SettingsController {
   constructor(
     private _organizationService: OrganizationService,
-    private _byokAiService: ByokAiService
+    private _byokAiService: ByokAiService,
+    private _subscriptionService: SubscriptionService
   ) {}
 
   @Get('/team')
@@ -118,7 +121,12 @@ export class SettingsController {
 
   @Get('/ai-provider')
   async getAiProvider(@GetOrgFromRequest() org: Organization) {
-    return this._byokAiService.getPublicConfig(org.id);
+    const sub = await this._subscriptionService.getSubscriptionByOrganizationId(
+      org.id
+    );
+    const tier =
+      sub?.subscriptionTier || (!isPlanLimitsEnforced() ? 'ULTIMATE' : 'FREE');
+    return this._byokAiService.getPublicConfig(org.id, tier);
   }
 
   @Post('/ai-provider')

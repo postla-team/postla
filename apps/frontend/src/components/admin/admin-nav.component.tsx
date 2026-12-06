@@ -9,10 +9,11 @@ const ADMIN_TABS = [
   { id: 'waitlist', href: '/admin/waitlist', label: 'Bekleme Listesi' },
   { id: 'stats', href: '/admin/stats', label: 'İstatistikler' },
   { id: 'errors', href: '/admin/errors', label: 'Hatalar' },
+  { id: 'ai', href: '/admin/ai', label: 'Yerleşik AI' },
 ] as const;
 
 export const AdminNav: FC<{
-  active: 'users' | 'waitlist' | 'stats' | 'errors';
+  active: 'users' | 'waitlist' | 'stats' | 'errors' | 'ai';
 }> = ({ active }) => {
   return (
     <nav className="flex flex-wrap items-center gap-[8px] border-b border-newTableBorder pb-[12px]">
