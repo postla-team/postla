@@ -1,6 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import OpenAI from 'openai';
-import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAI, OpenAIProvider } from '@ai-sdk/openai';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { getSsrfSafeFetch } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
@@ -55,7 +55,9 @@ export function createByokOpenAIClient(creds: ResolvedByokAiConfig): OpenAI {
   });
 }
 
-export function createByokAiSdkModel(creds: ResolvedByokAiConfig) {
+export function createByokAiSdkModel(
+  creds: ResolvedByokAiConfig
+): ReturnType<OpenAIProvider['chat']> {
   return createOpenAI({
     apiKey: creds.apiKey || 'ollama',
     baseURL: creds.baseUrl,
