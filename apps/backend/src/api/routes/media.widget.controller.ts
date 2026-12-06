@@ -32,6 +32,7 @@ export class MediaWidgetController {
     if (!file) {
       throw new BadRequestException('No file provided');
     }
+    await this._mediaService.assertUploadedFileAllowed(org.id, file);
     return this._mediaService.saveUploadSessionFile(
       org.id,
       // @ts-ignore
@@ -39,7 +40,8 @@ export class MediaWidgetController {
       file.filename,
       file.path,
       file.originalname,
-      adjust === 'true'
+      adjust === 'true',
+      file.size || 0
     );
   }
 

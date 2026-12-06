@@ -56,6 +56,13 @@ import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+import {
+  FREE_PLAN_LIMITS,
+  formatStorageSize,
+  mbToBytes,
+  PLATFORM_IMAGE_LIMITS,
+  PLATFORM_VIDEO_LIMITS,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
 );
@@ -212,8 +219,67 @@ export const showMediaBox = (
 ) => {
   showModalEmitter.emit('show-modal', callback);
 };
-const CHUNK_SIZE = 1024 * 1024;
-const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
+
+const MediaLimitInfoBadge: FC<{
+  label: string;
+  title: string;
+  items: readonly { readonly platform: string; readonly limit: string }[];
+  note: string;
+  widthClass?: string;
+}> = ({ label, title, items, note, widthClass = 'w-[275px]' }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        aria-expanded={open}
+        className="px-[8px] py-[2px] rounded-full bg-boxHover border border-newBorder text-[11px] font-[600] text-newTextColor inline-flex items-center gap-[4px] cursor-pointer hover:border-[#14B8A6]/60 transition-colors"
+      >
+        <span>{label}</span>
+        <span
+          aria-hidden="true"
+          className="inline-flex items-center justify-center w-[13px] h-[13px] rounded-full bg-newSep text-[9px] font-[700] text-textItemBlur"
+        >
+          i
+        </span>
+      </button>
+      {open && (
+        <div
+          className={clsx(
+            'absolute right-0 sm:left-0 top-[calc(100%+6px)] z-[120] rounded-[10px] border border-newBorder bg-newBgColorInner shadow-xl p-[12px] text-[11.5px] text-newTextColor',
+            widthClass
+          )}
+        >
+          <div className="font-[700] mb-[6px]">{title}</div>
+          <ul className="flex flex-col gap-[3px] text-textItemBlur">
+            {items.map((item) => (
+              <li
+                key={item.platform}
+                className="flex items-center justify-between gap-[8px]"
+              >
+                <span>{item.platform}</span>
+                <span className="font-[600] text-newTextColor shrink-0">
+                  {item.limit}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-[8px] pt-[6px] border-t border-newBorder text-[10.5px] leading-[1.4] text-textItemBlur">
+            {note}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const MediaBox: FC<{
   setMedia: (params: { id: string; path: string }[]) => void;
   standalone?: boolean;
@@ -243,6 +309,25 @@ export const MediaBox: FC<{
   const [selected, setSelected] = useState([]);
   const t = useT();
   const user = useUser();
+  const tierName = user?.tier?.current || 'FREE';
+  const maxUploadBytes = mbToBytes(
+    user?.tier?.max_upload_size_mb ?? FREE_PLAN_LIMITS.maxUploadSizeMb
+  );
+  const maxUploadLabel = formatStorageSize(maxUploadBytes);
+  const storage = data?.storage as
+    | {
+        tier: string;
+        usedBytes: number;
+        maxBytes: number;
+        maxUploadBytes: number;
+        maxImageBytes: number;
+        retentionDays: number;
+      }
+    | undefined;
+  const storageUsagePct =
+    storage && storage.maxBytes > 0
+      ? Math.min(100, Math.round((storage.usedBytes / storage.maxBytes) * 100))
+      : 0;
   const canBulkUpload = user?.tier?.bulk_upload !== false;
   const uploaderRef = useRef<any>(null);
   const mediaDirectory = useMediaDirectory();
@@ -307,24 +392,55 @@ export const MediaBox: FC<{
     modals.closeCurrent();
   }, [selected]);
 
+  const validateFilesForUpload = useCallback(
+    (files: File[]) => {
+      if (!canBulkUpload && files.length > 1) {
+        openEarlyAccessModal({ trigger_source: 'pro_feature_bulk_upload' });
+        return false;
+      }
+
+      if (files.some((file) => file.size > maxUploadBytes)) {
+        toaster.show(
+          `${t(
+            'upload_size_limit_exceeded_prefix',
+            'Dosya boyutu sınırı aşıldı. Paketinizde dosya başına maksimum:'
+          )} ${maxUploadLabel}`,
+          'warning'
+        );
+        if (tierName !== 'ULTIMATE') {
+          openEarlyAccessModal({ trigger_source: 'upload_size_limit' });
+        }
+        return false;
+      }
+
+      if (storage) {
+        const totalSize = files.reduce((acc, file) => acc + file.size, 0);
+        const remainingBytes = Math.max(0, storage.maxBytes - storage.usedBytes);
+        if (totalSize > remainingBytes) {
+          toaster.show(
+            `${t(
+              'storage_quota_exceeded_prefix',
+              'Depolama kotası yetersiz. Kalan alan:'
+            )} ${formatStorageSize(remainingBytes)}`,
+            'warning'
+          );
+          if (tierName !== 'ULTIMATE') {
+            openEarlyAccessModal({ trigger_source: 'storage_quota_limit' });
+          }
+          return false;
+        }
+      }
+
+      return true;
+    },
+    [canBulkUpload, maxUploadBytes, maxUploadLabel, tierName, storage, toaster, t]
+  );
+
   const addToUpload = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files || []);
-      if (!canBulkUpload && files.length > 1) {
+      if (!validateFilesForUpload(files)) {
         e.target.value = '';
-        openEarlyAccessModal({ trigger_source: 'pro_feature_bulk_upload' });
-        return;
-      }
-      const totalSize = files.reduce((acc, file) => acc + file.size, 0);
-
-      if (totalSize > MAX_UPLOAD_SIZE) {
-        toaster.show(
-          t(
-            'upload_size_limit_exceeded',
-            'Upload size limit exceeded. Maximum 1 GB per upload session.'
-          ),
-          'warning'
-        );
         return;
       }
 
@@ -333,7 +449,7 @@ export const MediaBox: FC<{
       // @ts-ignore
       uppy.addFiles(files);
     },
-    [toaster, t, canBulkUpload]
+    [validateFilesForUpload, uppy]
   );
 
   const dragAndDrop = useCallback(
@@ -358,21 +474,7 @@ export const MediaBox: FC<{
         }
       }
 
-      if (!canBulkUpload && files.length > 1) {
-        openEarlyAccessModal({ trigger_source: 'pro_feature_bulk_upload' });
-        return;
-      }
-
-      const totalSize = files.reduce((acc, file) => acc + file.size, 0);
-
-      if (totalSize > MAX_UPLOAD_SIZE) {
-        toaster.show(
-          t(
-            'upload_size_limit_exceeded',
-            'Upload size limit exceeded. Maximum 1 GB per upload session.'
-          ),
-          'warning'
-        );
+      if (!validateFilesForUpload(files)) {
         return;
       }
 
@@ -382,7 +484,7 @@ export const MediaBox: FC<{
         uppy.addFile(file);
       }
     },
-    [toaster, t, canBulkUpload]
+    [validateFilesForUpload, uppy]
   );
 
   const maximize = useCallback(
@@ -533,10 +635,10 @@ export const MediaBox: FC<{
           </div>
           {!standalone && !!data?.results?.length && (
             <div className="hidden mobile:block basis-full text-[14px] font-[600]">
-              {t(
-                'select_or_upload_pictures_max_1gb',
-                'Select or upload pictures (maximum 1 GB per upload).'
-              )}
+              {`${t(
+                'select_or_upload_pictures_max_prefix',
+                'Görsel veya video seç / yükle (dosya başına maks.'
+              )} ${maxUploadLabel})`}
             </div>
           )}
           {!!selected.length && (
@@ -549,6 +651,77 @@ export const MediaBox: FC<{
             </div>
           )}
         </div>
+        {storage && (
+          <div className="mt-[10px] mb-[2px] px-[12px] py-[10px] rounded-[10px] bg-newBgColorInner border border-newBorder flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[8px] text-[12px]">
+            <div className="flex items-center gap-[10px] flex-1 min-w-[210px]">
+              <span className="font-[600] text-newTextColor whitespace-nowrap">
+                {t('media_storage_usage', 'Depolama')}:{' '}
+                {formatStorageSize(storage.usedBytes)} /{' '}
+                {formatStorageSize(storage.maxBytes)} ({storageUsagePct}%)
+              </span>
+              <div className="flex-1 h-[6px] min-w-[70px] max-w-[200px] rounded-full bg-newSep overflow-hidden">
+                <div
+                  className={clsx(
+                    'h-full rounded-full transition-all',
+                    storageUsagePct >= 95
+                      ? 'bg-[#EF4444]'
+                      : storageUsagePct >= 80
+                      ? 'bg-[#F59E0B]'
+                      : 'bg-[#14B8A6]'
+                  )}
+                  style={{ width: `${storageUsagePct}%` }}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-[10px] text-textItemBlur">
+              <MediaLimitInfoBadge
+                label={`${t('media_max_per_video', 'Maks.')} ${formatStorageSize(
+                  storage.maxUploadBytes
+                )} / video`}
+                title={t(
+                  'platform_video_limits_title',
+                  'Platform Video Sınırları'
+                )}
+                items={PLATFORM_VIDEO_LIMITS}
+                note={t(
+                  'platform_video_limits_note',
+                  "Paket limitin Postla'ya yükleyebileceğin maks. dosya boyutunu belirler; yayın anında her platformun kendi API sınırı geçerlidir."
+                )}
+                widthClass="w-[295px]"
+              />
+              <MediaLimitInfoBadge
+                label={`${t('media_max_per_video', 'Maks.')} ${formatStorageSize(
+                  storage.maxImageBytes
+                )} ${t('media_max_per_image_suffix', '/ görsel')}`}
+                title={t(
+                  'platform_image_limits_title',
+                  'Platform Görsel Sınırları'
+                )}
+                items={PLATFORM_IMAGE_LIMITS}
+                note={t(
+                  'platform_image_limits_note',
+                  'JPEG/PNG/WebP görseller yüklenirken otomatik optimize edilir; GIF dosyaları orijinal boyutunda kalır.'
+                )}
+              />
+              <span className="text-[11.5px]">
+                {`${t('media_retention_prefix', 'Yayınlanan videolar')} ${storage.retentionDays} ${t('media_retention_suffix', 'gün saklanır')}`}
+              </span>
+              {storage.tier !== 'ULTIMATE' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openEarlyAccessModal({
+                      trigger_source: 'storage_quota_limit',
+                    })
+                  }
+                  className="text-[11.5px] font-[600] text-[#5EEAD4] hover:underline cursor-pointer"
+                >
+                  {t('upgrade_plan', 'Paketi Yükselt')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div
           className={clsx(
             'w-full pointer-events-none relative mt-[5px] mb-[5px]',
@@ -602,10 +775,10 @@ export const MediaBox: FC<{
                       )}
                 </div>
                 <div className="whitespace-pre-line text-newTextColor/[0.6] text-center">
-                  {t(
-                    'select_or_upload_pictures_max_1gb',
-                    'Select or upload pictures (maximum 1 GB per upload).'
-                  )}{' '}
+                  {`${t(
+                    'select_or_upload_pictures_max_prefix',
+                    'Görsel veya video seç / yükle (dosya başına maks.'
+                  )} ${maxUploadLabel})`}
                   {'\n'}
                   {t(
                     'you_can_drag_drop_pictures',

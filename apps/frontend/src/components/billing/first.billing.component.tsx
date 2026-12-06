@@ -20,6 +20,10 @@ import NotificationComponent from '@gitroom/frontend/components/notifications/no
 import dynamic from 'next/dynamic';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  formatStorageSize,
+  mbToBytes,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { capitalize } from 'lodash';
 import clsx from 'clsx';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -436,6 +440,20 @@ export const useBillingFeatures = (tier: string) => {
         key: 'billing_automation_runs_per_month',
         defaultValue: 'comment automation runs per month',
         prefix: currentPricing?.automation_runs.toLocaleString(),
+      });
+    }
+    if (currentPricing?.max_upload_size_mb) {
+      list.push({
+        key: 'billing_max_video_upload',
+        defaultValue: 'max video upload per file',
+        prefix: formatStorageSize(mbToBytes(currentPricing.max_upload_size_mb)),
+      });
+    }
+    if (currentPricing?.max_storage_mb) {
+      list.push({
+        key: 'billing_media_storage',
+        defaultValue: 'media library storage',
+        prefix: formatStorageSize(mbToBytes(currentPricing.max_storage_mb)),
       });
     }
     return list;

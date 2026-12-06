@@ -72,8 +72,11 @@ import {
   DelayIcon,
 } from '@gitroom/frontend/components/ui/icons';
 import { DelayComponent } from '@gitroom/frontend/components/new-launch/delay.component';
-
-const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
+import {
+  FREE_PLAN_LIMITS,
+  formatStorageSize,
+  mbToBytes,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 
 const InterceptBoldShortcut = Extension.create({
   name: 'preventBoldWithUnderline',
@@ -667,6 +670,12 @@ export const Editor: FC<{
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const t = useT();
   const toaster = useToaster();
+  const user = useUser();
+  const tierName = user?.tier?.current || 'FREE';
+  const maxUploadBytes = mbToBytes(
+    user?.tier?.max_upload_size_mb ?? FREE_PLAN_LIMITS.maxUploadSizeMb
+  );
+  const maxUploadLabel = formatStorageSize(maxUploadBytes);
   const editorRef = useRef<undefined | { editor: any }>(undefined);
   const [loading, setLoading] = useState(false);
   // the uploader is created once, so it reads the latest value from here
@@ -718,16 +727,17 @@ export const Editor: FC<{
         return;
       }
 
-      const totalSize = acceptedFiles.reduce((acc, file) => acc + file.size, 0);
-
-      if (totalSize > MAX_UPLOAD_SIZE) {
+      if (acceptedFiles.some((file) => file.size > maxUploadBytes)) {
         toaster.show(
-          t(
-            'upload_size_limit_exceeded',
-            'Upload size limit exceeded. Maximum 1 GB per upload session.'
-          ),
+          `${t(
+            'upload_size_limit_exceeded_prefix',
+            'Dosya boyutu sınırı aşıldı. Paketinizde dosya başına maksimum:'
+          )} ${maxUploadLabel}`,
           'warning'
         );
+        if (tierName !== 'ULTIMATE') {
+          openEarlyAccessModal({ trigger_source: 'upload_size_limit' });
+        }
         return;
       }
 
@@ -737,7 +747,7 @@ export const Editor: FC<{
         uppy.addFile(file);
       }
     },
-    [uppy, toaster, t, filterFiles]
+    [uppy, toaster, t, filterFiles, maxUploadBytes, maxUploadLabel, tierName]
   );
 
   const paste = useCallback(
@@ -774,16 +784,18 @@ export const Editor: FC<{
       }
 
       const files = filterFiles(clipboardFiles);
-      const totalSize = files.reduce((acc, file) => acc + file.size, 0);
 
-      if (totalSize > MAX_UPLOAD_SIZE) {
+      if (files.some((file) => file.size > maxUploadBytes)) {
         toaster.show(
-          t(
-            'upload_size_limit_exceeded',
-            'Upload size limit exceeded. Maximum 1 GB per upload session.'
-          ),
+          `${t(
+            'upload_size_limit_exceeded_prefix',
+            'Dosya boyutu sınırı aşıldı. Paketinizde dosya başına maksimum:'
+          )} ${maxUploadLabel}`,
           'warning'
         );
+        if (tierName !== 'ULTIMATE') {
+          openEarlyAccessModal({ trigger_source: 'upload_size_limit' });
+        }
         return false;
       }
 
@@ -798,7 +810,7 @@ export const Editor: FC<{
       // the uploaded pictures replace the pasted html
       return inlineImages;
     },
-    [uppy, num, comments, toaster, t, inlineImages, filterFiles]
+    [uppy, num, comments, toaster, t, inlineImages, filterFiles, maxUploadBytes, maxUploadLabel, tierName]
   );
 
   // a drag that starts on the page (like moving a picture inside the editor)

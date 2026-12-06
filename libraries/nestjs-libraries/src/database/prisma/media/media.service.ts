@@ -1,4 +1,10 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import dayjs from 'dayjs';
 import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media/media.repository';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
@@ -23,9 +29,19 @@ import { randomBytes } from 'crypto';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import {
-  getMaxSize,
   uploadStreamToStorage,
 } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
+import {
+  getTierPricing,
+  MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
+  pricing,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  formatStorageSize,
+  isPlanLimitsEnforced,
+  mbToBytes,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { R2UploadLimits } from '@gitroom/nestjs-libraries/upload/r2.uploader';
 
 // What every upload is normalized to before a provider ever sees it. The
 // service applies exactly these, so a platform-specific need belongs in the
@@ -54,7 +70,7 @@ const IMAGE_RULES: MediaProcessorJob['rules'] = {
   image: { jpeg_quality: 90, keep_format: true },
 };
 const LIMITS: MediaProcessorJob['limits'] = {
-  max_input_bytes: 1073741824,
+  max_input_bytes: MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
   max_duration_seconds: 900,
   timeout_seconds: 1200,
 };
@@ -83,6 +99,7 @@ const USABLE_AS_IS = new Set([
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private storage = UploadFactory.createStorage();
   private processor = UploadFactory.createProcessor();
 
@@ -93,6 +110,89 @@ export class MediaService {
     private _videoManager: VideoManager,
     private _temporalService: TemporalService
   ) {}
+
+  async resolveOrgTier(orgId: string): Promise<string> {
+    const sub = await this._subscriptionService.getSubscriptionByOrganizationId(
+      orgId
+    );
+    return (
+      sub?.subscriptionTier || (!isPlanLimitsEnforced() ? 'ULTIMATE' : 'FREE')
+    );
+  }
+
+  async getStorageStats(orgId: string) {
+    const [tier, usedBytes] = await Promise.all([
+      this.resolveOrgTier(orgId),
+      this._mediaRepository.getStorageUsageBytes(orgId),
+    ]);
+    const tierPricing = getTierPricing(tier);
+    return {
+      tier,
+      usedBytes,
+      maxBytes: mbToBytes(tierPricing.max_storage_mb),
+      maxUploadBytes: mbToBytes(tierPricing.max_upload_size_mb),
+      maxImageBytes: mbToBytes(tierPricing.max_image_size_mb),
+      retentionDays: tierPricing.media_retention_days,
+    };
+  }
+
+  async getR2UploadLimits(orgId: string): Promise<R2UploadLimits> {
+    const stats = await this.getStorageStats(orgId);
+    return {
+      tier: stats.tier,
+      maxVideoBytes: stats.maxUploadBytes,
+      maxImageBytes: stats.maxImageBytes,
+      remainingStorageBytes: Math.max(0, stats.maxBytes - stats.usedBytes),
+    };
+  }
+
+  async assertUploadAllowed(
+    orgId: string,
+    fileSizeBytes: number,
+    isVideo: boolean
+  ) {
+    const stats = await this.getStorageStats(orgId);
+    const limitBytes = isVideo ? stats.maxUploadBytes : stats.maxImageBytes;
+    if (fileSizeBytes > limitBytes) {
+      throw new BadRequestException({
+        code: 'FILE_TOO_LARGE',
+        tier: stats.tier,
+        limitBytes,
+        message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
+          limitBytes
+        )}.`,
+      });
+    }
+    if (stats.usedBytes + fileSizeBytes > stats.maxBytes) {
+      throw new BadRequestException({
+        code: 'STORAGE_QUOTA_EXCEEDED',
+        tier: stats.tier,
+        usedBytes: stats.usedBytes,
+        maxBytes: stats.maxBytes,
+        remainingBytes: Math.max(0, stats.maxBytes - stats.usedBytes),
+        message: `Storage quota exceeded (${formatStorageSize(
+          stats.usedBytes
+        )} / ${formatStorageSize(stats.maxBytes)}).`,
+      });
+    }
+    return stats;
+  }
+
+  async assertUploadedFileAllowed(
+    orgId: string,
+    file: { size?: number; mimetype?: string; path: string }
+  ) {
+    try {
+      return await this.assertUploadAllowed(
+        orgId,
+        file.size || 0,
+        Boolean(file.mimetype?.startsWith('video/'))
+      );
+    } catch (err) {
+      await this.storage.removeFile(file.path).catch(() => {});
+      throw err;
+    }
+  }
 
   async deleteMedia(org: string, id: string) {
     const media = await this._mediaRepository.getMediaByIdForOrg(org, id);
@@ -157,9 +257,11 @@ export class MediaService {
   }
 
   // Streams the remote body straight into storage: only the sniffing prefix
-  // and a few upload parts are ever in memory, so a 1 GB video does not cost
-  // 1 GB of heap
+  // and a few upload parts are ever in memory, so large videos do not cost
+  // gigabytes of heap
   async uploadFromUrl(org: string, url: string, adjust?: boolean) {
+    const limits = await this.getR2UploadLimits(org);
+
     let response: globalThis.Response;
     try {
       response = await fetch(url, {
@@ -179,16 +281,40 @@ export class MediaService {
     // Cheap early exit when the server declares the size; Content-Length may
     // be absent or wrong, so the stream cap below is what really enforces it.
     // The type isn't known yet (sniffed below), so this uses the largest cap
-    const declaredSize = Number(response.headers.get('content-length'));
-    if (declaredSize && declaredSize > getMaxSize('video/mp4')) {
+    const declaredSize = Number(response.headers.get('content-length')) || 0;
+    if (declaredSize > limits.maxVideoBytes) {
       await response.body.cancel();
-      throw new BadRequestException('File is too large.');
+      throw new BadRequestException({
+        code: 'FILE_TOO_LARGE',
+        tier: limits.tier,
+        limitBytes: limits.maxVideoBytes,
+        message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
+          limits.maxVideoBytes
+        )}.`,
+      });
+    }
+    if (declaredSize > limits.remainingStorageBytes) {
+      await response.body.cancel();
+      throw new BadRequestException({
+        code: 'STORAGE_QUOTA_EXCEEDED',
+        tier: limits.tier,
+        remainingBytes: limits.remainingStorageBytes,
+        message: `Storage quota exceeded. Remaining space: ${formatStorageSize(
+          limits.remainingStorageBytes
+        )}.`,
+      });
     }
 
     const uploaded = await uploadStreamToStorage(
       this.storage,
       response.body,
-      declaredSize
+      declaredSize,
+      {
+        tier: limits.tier,
+        maxImageBytes: limits.maxImageBytes,
+        maxVideoBytes: limits.maxVideoBytes,
+        remainingStorageBytes: limits.remainingStorageBytes,
+      }
     );
     let originalName: string | undefined;
     try {
@@ -201,9 +327,16 @@ export class MediaService {
           org,
           uploaded.originalname,
           uploaded.path,
-          originalName
+          originalName,
+          uploaded.size
         )
-      : this.saveFile(org, uploaded.originalname, uploaded.path, originalName);
+      : this.saveFile(
+          org,
+          uploaded.originalname,
+          uploaded.path,
+          originalName,
+          uploaded.size
+        );
   }
 
   getExistingMediaPaths(org: string, paths: string[]) {
@@ -214,13 +347,15 @@ export class MediaService {
     org: string,
     fileName: string,
     filePath: string,
-    originalName?: string
+    originalName?: string,
+    fileSize = 0
   ) {
     return this._mediaRepository.saveFile(
       org,
       fileName,
       filePath,
-      originalName
+      originalName,
+      fileSize
     );
   }
 
@@ -230,9 +365,16 @@ export class MediaService {
     org: string,
     fileName: string,
     filePath: string,
-    originalName?: string
+    originalName?: string,
+    fileSize = 0
   ) {
-    const media = await this.saveFile(org, fileName, filePath, originalName);
+    const media = await this.saveFile(
+      org,
+      fileName,
+      filePath,
+      originalName,
+      fileSize
+    );
     const client = this._temporalService.client.getRawClient();
     if (
       !this.processor ||
@@ -324,12 +466,19 @@ export class MediaService {
     fileName: string,
     filePath: string,
     originalName?: string,
-    adjust?: boolean
+    adjust?: boolean,
+    fileSize = 0
   ) {
     await this.checkUploadSession(org, sessionId);
     const media = adjust
-      ? await this.saveUploadedFile(org, fileName, filePath, originalName)
-      : await this.saveFile(org, fileName, filePath, originalName);
+      ? await this.saveUploadedFile(
+          org,
+          fileName,
+          filePath,
+          originalName,
+          fileSize
+        )
+      : await this.saveFile(org, fileName, filePath, originalName, fileSize);
     // a list, so parallel uploads of the same session can't overwrite each other
     await ioRedis.rpush(`uploadSessionMedia:${sessionId}`, media.id);
     await ioRedis.expire(`uploadSessionMedia:${sessionId}`, 3600);
@@ -538,6 +687,86 @@ export class MediaService {
 
   getMedia(org: string, page: number, search?: string) {
     return this._mediaRepository.getMedia(org, page, search);
+  }
+
+  async cleanupExpiredPublishedMedia(batchPerOrg = 50) {
+    const minRetentionDays = Math.min(
+      ...Object.values(pricing).map((p) => p.media_retention_days)
+    );
+    const minCutoff = dayjs().subtract(minRetentionDays, 'day').toDate();
+    const orgIds = await this._mediaRepository.getOrgIdsWithOldVideos(minCutoff);
+
+    let scanned = 0;
+    let deleted = 0;
+    let freedBytes = 0;
+
+    for (const orgId of orgIds) {
+      const tier = await this.resolveOrgTier(orgId);
+      const retentionDays = getTierPricing(tier).media_retention_days;
+      const cutoffDate = dayjs().subtract(retentionDays, 'day').toDate();
+      const candidates = await this._mediaRepository.findCleanupCandidateVideos(
+        orgId,
+        cutoffDate,
+        batchPerOrg
+      );
+
+      for (const media of candidates) {
+        scanned++;
+        const posts = await this._mediaRepository.getReferencingPostsForMedia(
+          orgId,
+          media.path,
+          media.name
+        );
+
+        // Safety gate: never delete unused media-library videos or media referenced
+        // by active/failed/recurring posts.
+        if (posts.length === 0) {
+          continue;
+        }
+        if (
+          posts.some(
+            (p) =>
+              p.state === 'QUEUE' ||
+              p.state === 'DRAFT' ||
+              p.state === 'ERROR' ||
+              p.intervalInDays !== null
+          )
+        ) {
+          continue;
+        }
+
+        const publishedPosts = posts.filter((p) => p.state === 'PUBLISHED');
+        if (publishedPosts.length === 0) {
+          continue;
+        }
+
+        const latestPublishedMs = Math.max(
+          ...publishedPosts.map((p) =>
+            (p.publishedAt || p.publishDate).getTime()
+          )
+        );
+        if (latestPublishedMs >= cutoffDate.getTime()) {
+          continue;
+        }
+
+        await this.deleteMedia(orgId, media.id);
+        deleted++;
+        freedBytes += Number(media.fileSize || 0);
+      }
+    }
+
+    this.logger.log(
+      `[MediaCleanup] Scanned ${scanned} candidates across ${orgIds.length} orgs, deleted ${deleted} expired published videos (freed ${formatStorageSize(
+        freedBytes
+      )})`
+    );
+
+    return {
+      orgsScanned: orgIds.length,
+      scanned,
+      deleted,
+      freedBytes,
+    };
   }
 
   async saveMediaInformation(org: string, data: SaveMediaInformationDto) {

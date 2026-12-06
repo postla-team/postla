@@ -9,7 +9,11 @@ import {
   BillingPeriod,
   EARLY_ACCESS_PLANS,
   FREE_PLAN_LIMITS,
+  formatStorageSize,
+  mbToBytes,
   PaidPlanTier,
+  PLATFORM_IMAGE_LIMITS,
+  PLATFORM_VIDEO_LIMITS,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   openEarlyAccessModal,
@@ -81,6 +85,14 @@ export const PricingPage: FC<{
     t(
       'pricing_feat_free_horizon',
       `Maksimum ${FREE_PLAN_LIMITS.maxScheduleDaysAhead} gün ileri tarihli zamanlama`
+    ),
+    t(
+      'pricing_feat_free_storage',
+      `Dosya başına ${formatStorageSize(
+        mbToBytes(FREE_PLAN_LIMITS.maxUploadSizeMb)
+      )} video · ${formatStorageSize(
+        mbToBytes(FREE_PLAN_LIMITS.maxStorageMb)
+      )} depolama (${FREE_PLAN_LIMITS.mediaRetentionDays} gün)`
     ),
     t('pricing_feat_free_calendar', 'Görsel takvim ve canlı önizleme'),
   ];
@@ -292,7 +304,7 @@ export const PricingPage: FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-[16px] gap-y-[8px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-[16px] gap-y-[8px]">
             {freeFeatures.map((feat) => (
               <div
                 key={feat}
@@ -320,6 +332,41 @@ export const PricingPage: FC<{
             >
               {t('pricing_free_cta_guest', 'Ücretsiz Başla')}
             </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Image & video platform API limits info strip */}
+      <div className="rounded-[14px] bg-newBgColorInner/70 border border-newBorder px-[18px] py-[12px] flex flex-col gap-[6px] text-[12px] text-textItemBlur">
+        <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+          <span className="font-[600] text-newTextColor">
+            {t('platform_video_limits_title', 'Platform Video Sınırları')}:
+          </span>
+          <span>
+            {PLATFORM_VIDEO_LIMITS.map(
+              (item) => `${item.platform}: ${item.limit}`
+            ).join(' · ')}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]">
+          <span className="font-[600] text-newTextColor">
+            {t(
+              'pricing_image_limits_prefix',
+              'Görsel yükleme limiti: Free 20 MB · Ücretli planlar 50 MB'
+            )}
+          </span>
+          <span className="text-textItemBlur/60">·</span>
+          <span>
+            {t('platform_image_limits_title', 'Platform Görsel Sınırları')}:{' '}
+            {PLATFORM_IMAGE_LIMITS.map(
+              (item) => `${item.platform}: ${item.limit}`
+            ).join(' · ')}
+          </span>
+        </div>
+        <div className="text-[11.5px] text-textItemBlur/80">
+          {t(
+            'platform_image_limits_note',
+            'JPEG/PNG/WebP görseller yüklenirken otomatik optimize edilir; GIF dosyaları orijinal boyutunda kalır.'
           )}
         </div>
       </div>

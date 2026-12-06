@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // @ts-ignore
 import Uppy, { BasePlugin, UploadResult, UppyFile } from '@uppy/core';
 // @ts-ignore
@@ -15,6 +15,13 @@ import Compressor from '@uppy/compressor';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import {
+  FREE_PLAN_LIMITS,
+  formatStorageSize,
+  mbToBytes,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
   override async prepareUpload(fileIDs: string[]) {
@@ -47,6 +54,7 @@ export function useUppyUploader(props: {
   const setLocked = useLaunchStore((state) => state.setLocked);
   const toast = useToaster();
   const t = useT();
+  const user = useUser();
   const {
     storageProvider,
     backendUrl,
@@ -55,16 +63,31 @@ export function useUppyUploader(props: {
   } = useVariables();
   const { onUploadSuccess, allowedFileTypes } = props;
   const fetch = useFetch();
-  return useMemo(() => {
+
+  const tierName = user?.tier?.current || 'FREE';
+  const maxVideoBytes = mbToBytes(
+    user?.tier?.max_upload_size_mb ?? FREE_PLAN_LIMITS.maxUploadSizeMb
+  );
+  const maxImageBytes = mbToBytes(
+    user?.tier?.max_image_size_mb ?? FREE_PLAN_LIMITS.maxImageSizeMb
+  );
+  const limitsRef = useRef({
+    tier: tierName,
+    maxVideoBytes,
+    maxImageBytes,
+  });
+
+  const uppy = useMemo(() => {
     // Track file order to maintain original sequence after upload
     let fileOrderIndex = 0;
 
     const uppy2 = new Uppy({
       autoProceed: true,
       restrictions: {
-        // maxNumberOfFiles: 5,
-        // allowedFileTypes: allowedFileTypes.split(','),
-        maxFileSize: 1000000000, // Default 1GB, but we'll override with custom validation
+        maxFileSize: Math.max(
+          limitsRef.current.maxVideoBytes,
+          limitsRef.current.maxImageBytes
+        ),
       },
     });
 
@@ -134,38 +157,56 @@ export function useUppyUploader(props: {
     uppy2.addPreProcessor((fileIDs) => {
       return new Promise<void>((resolve, reject) => {
         const files = uppy2.getFiles();
+        const {
+          tier,
+          maxImageBytes: currentMaxImageBytes,
+          maxVideoBytes: currentMaxVideoBytes,
+        } = limitsRef.current;
 
         for (const file of files) {
           if (fileIDs.includes(file.id)) {
             const isImage = file.type?.startsWith('image/');
             const isVideo = file.type?.startsWith('video/');
 
-            const maxImageSize = 30 * 1024 * 1024; // 30MB
-            const maxVideoSize = 1000 * 1024 * 1024; // 1GB
-
-            if (isImage && file.size > maxImageSize) {
+            if (isImage && file.size > currentMaxImageBytes) {
+              const limitLabel = formatStorageSize(currentMaxImageBytes);
               const error = new Error(
-                `Image file "${file.name}" is too large. Maximum size allowed is 30MB.`
+                `Image file "${file.name}" is too large. Maximum size allowed is ${limitLabel}.`
               );
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
               toast.show(
-                `Image file is too large. Maximum size allowed is 30MB.`
+                `${t(
+                  'image_too_large_prefix',
+                  'Görsel boyutu çok büyük. Maksimum:'
+                )} ${limitLabel}`,
+                'warning'
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (tier !== 'ULTIMATE') {
+                openEarlyAccessModal({ trigger_source: 'upload_size_limit' });
+              }
               return reject(error);
             }
 
-            if (isVideo && file.size > maxVideoSize) {
+            if (isVideo && file.size > currentMaxVideoBytes) {
+              const limitLabel = formatStorageSize(currentMaxVideoBytes);
               const error = new Error(
-                `Video file "${file.name}" is too large. Maximum size allowed is 1GB.`
+                `Video file "${file.name}" is too large. Maximum size allowed is ${limitLabel}.`
               );
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
               toast.show(
-                `Video file is too large. Maximum size allowed is 1GB.`
+                `${t(
+                  'video_too_large_prefix',
+                  'Video boyutu çok büyük. Paketinizde maksimum:'
+                )} ${limitLabel}`,
+                'warning'
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (tier !== 'ULTIMATE') {
+                openEarlyAccessModal({ trigger_source: 'upload_size_limit' });
+              }
               return reject(error);
             }
           }
@@ -211,6 +252,22 @@ export function useUppyUploader(props: {
         addedOrder: fileOrderIndex++, // Track original order for sorting after upload
         // Add more fields as needed
       });
+    });
+    uppy2.on('upload-error', (_file, error: any) => {
+      const code = error?.code;
+      if (code === 'STORAGE_QUOTA_EXCEEDED' || code === 'FILE_TOO_LARGE') {
+        if (error?.message) {
+          toast.show(error.message, 'warning');
+        }
+        if (limitsRef.current.tier !== 'ULTIMATE') {
+          openEarlyAccessModal({
+            trigger_source:
+              code === 'STORAGE_QUOTA_EXCEEDED'
+                ? 'storage_quota_limit'
+                : 'upload_size_limit',
+          });
+        }
+      }
     });
     uppy2.on('error', (result) => {
       // a single file failing leaves the batch running, 'complete' reports it with the rest
@@ -277,4 +334,19 @@ export function useUppyUploader(props: {
     });
     return uppy2;
   }, []);
+
+  useEffect(() => {
+    limitsRef.current = {
+      tier: tierName,
+      maxVideoBytes,
+      maxImageBytes,
+    };
+    uppy.setOptions({
+      restrictions: {
+        maxFileSize: Math.max(maxVideoBytes, maxImageBytes),
+      },
+    });
+  }, [uppy, tierName, maxVideoBytes, maxImageBytes]);
+
+  return uppy;
 }

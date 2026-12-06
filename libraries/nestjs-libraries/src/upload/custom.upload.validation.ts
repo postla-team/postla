@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { pipeline, Readable, Transform } from 'stream';
 import { IUploadProvider } from './upload.interface';
+import { MAX_GLOBAL_VIDEO_UPLOAD_BYTES } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeStream } = require('file-type');
 
@@ -17,11 +18,21 @@ export const UPLOAD_ALLOWED_MIME = new Set<string>([
   'video/mp4',
 ]);
 
-export function getMaxSize(mimeType: string): number {
+export interface StreamUploadLimits {
+  maxImageBytes?: number;
+  maxVideoBytes?: number;
+  remainingStorageBytes?: number;
+  tier?: string;
+}
+
+export function getMaxSize(
+  mimeType: string,
+  opts?: { maxImageBytes?: number; maxVideoBytes?: number }
+): number {
   if (mimeType.startsWith('image/')) {
-    return 10 * 1024 * 1024; // 10 MB
+    return opts?.maxImageBytes ?? 50 * 1024 * 1024;
   } else if (mimeType.startsWith('video/')) {
-    return 1024 * 1024 * 1024; // 1 GB
+    return opts?.maxVideoBytes ?? MAX_GLOBAL_VIDEO_UPLOAD_BYTES;
   } else {
     throw new BadRequestException('Unsupported file type.');
   }
@@ -29,14 +40,21 @@ export function getMaxSize(mimeType: string): number {
 
 // Passes bytes through and fails once they exceed maxSize, so a body with a
 // missing or lying Content-Length cannot be streamed into storage unbounded
-export function maxSizeStream(maxSize: number) {
+export function maxSizeStream(
+  maxSize: number,
+  onBytes?: (total: number) => void,
+  errorPayload?: string | Record<string, any>
+) {
   let total = 0;
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       total += chunk.length;
       if (total > maxSize) {
-        return callback(new BadRequestException('File is too large.'));
+        return callback(
+          new BadRequestException(errorPayload ?? 'File is too large.')
+        );
       }
+      onBytes?.(total);
       callback(null, chunk);
     },
   });
@@ -51,7 +69,8 @@ export function maxSizeStream(maxSize: number) {
 export async function uploadStreamToStorage(
   storage: IUploadProvider,
   webStream: ReadableStream,
-  declaredSize = 0
+  declaredSize = 0,
+  opts?: StreamUploadLimits
 ) {
   let sniffed: ReadableStream & { fileType?: { mime: string; ext: string } };
   try {
@@ -65,16 +84,62 @@ export async function uploadStreamToStorage(
     throw new BadRequestException('Unsupported file type.');
   }
 
-  const maxSize = getMaxSize(detected.mime);
-  if (declaredSize > maxSize) {
+  const perFileMax = getMaxSize(detected.mime, opts);
+  if (declaredSize > perFileMax) {
     await sniffed.cancel();
-    throw new BadRequestException('File is too large.');
+    throw new BadRequestException({
+      code: 'FILE_TOO_LARGE',
+      limitBytes: perFileMax,
+      tier: opts?.tier,
+      message: 'File is too large.',
+    });
   }
 
+  if (
+    opts?.remainingStorageBytes !== undefined &&
+    declaredSize > opts.remainingStorageBytes
+  ) {
+    await sniffed.cancel();
+    throw new BadRequestException({
+      code: 'STORAGE_QUOTA_EXCEEDED',
+      remainingBytes: opts.remainingStorageBytes,
+      tier: opts.tier,
+      message: 'Storage quota exceeded.',
+    });
+  }
+
+  const quotaTighter =
+    opts?.remainingStorageBytes !== undefined &&
+    opts.remainingStorageBytes < perFileMax;
+  const effectiveMax =
+    opts?.remainingStorageBytes !== undefined
+      ? Math.min(perFileMax, Math.max(0, opts.remainingStorageBytes))
+      : perFileMax;
+  const overflowPayload = quotaTighter
+    ? {
+        code: 'STORAGE_QUOTA_EXCEEDED',
+        remainingBytes: opts?.remainingStorageBytes,
+        tier: opts?.tier,
+        message: 'Storage quota exceeded.',
+      }
+    : {
+        code: 'FILE_TOO_LARGE',
+        limitBytes: perFileMax,
+        tier: opts?.tier,
+        message: 'File is too large.',
+      };
+
+  let bytesWritten = 0;
   // pipeline (not pipe) so failing the cap also tears down the source
   const body = pipeline(
     Readable.fromWeb(sniffed as any),
-    maxSizeStream(maxSize),
+    maxSizeStream(
+      effectiveMax,
+      (total) => {
+        bytesWritten = total;
+      },
+      overflowPayload
+    ),
     () => {}
   );
 
@@ -84,7 +149,7 @@ export async function uploadStreamToStorage(
       detected.mime,
       detected.ext
     );
-    return { ...uploaded, ext: detected.ext };
+    return { ...uploaded, ext: detected.ext, size: bytesWritten };
   } catch (err) {
     // The size cap rejects mid-upload with its own BadRequestException
     body.destroy();

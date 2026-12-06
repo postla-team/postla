@@ -23,4 +23,9 @@ export class MediaActivity {
   async failMediaProcessing(mediaId: string, error: string) {
     return this._mediaService.failProcessing(mediaId, error);
   }
+
+  @ActivityMethod()
+  async cleanupExpiredPublishedMedia() {
+    return this._mediaService.cleanupExpiredPublishedMedia();
+  }
 }

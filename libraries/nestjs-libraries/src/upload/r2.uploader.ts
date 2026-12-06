@@ -7,6 +7,7 @@ import {
   AbortMultipartUploadCommand,
   PutObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -15,6 +16,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+import { formatStorageSize } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeFromBuffer } = require('file-type');
 
@@ -67,18 +69,26 @@ function generateRandomString() {
   return makeId(20);
 }
 
+export interface R2UploadLimits {
+  maxVideoBytes: number;
+  maxImageBytes: number;
+  remainingStorageBytes: number;
+  tier: string;
+}
+
 export default async function handleR2Upload(
   endpoint: string,
   req: Request,
-  res: Response
+  res: Response,
+  limits?: R2UploadLimits
 ) {
   switch (endpoint) {
     case 'create-multipart-upload':
-      return createMultipartUpload(req, res);
+      return createMultipartUpload(req, res, limits);
     case 'prepare-upload-parts':
       return prepareUploadParts(req, res);
     case 'complete-multipart-upload':
-      return completeMultipartUpload(req, res);
+      return completeMultipartUpload(req, res, limits);
     case 'list-parts':
       return listParts(req, res);
     case 'abort-multipart-upload':
@@ -115,13 +125,43 @@ export async function simpleUpload(
   return CLOUDFLARE_BUCKET_URL + '/' + randomFilename;
 }
 
-export async function createMultipartUpload(req: Request, res: Response) {
+export async function createMultipartUpload(
+  req: Request,
+  res: Response,
+  limits?: R2UploadLimits
+) {
   const { file, fileHash } = req.body;
   const safeExt = normalizeExtension(file?.name || '');
   if (!safeExt) {
     return res.status(400).json({ message: 'Unsupported file type.' });
   }
   const safeContentType = multipartExtToMime()[safeExt];
+  const isVideo = safeContentType.startsWith('video/');
+
+  if (limits && typeof file?.size === 'number' && file.size > 0) {
+    const maxFileBytes = isVideo ? limits.maxVideoBytes : limits.maxImageBytes;
+    if (file.size > maxFileBytes) {
+      return res.status(400).json({
+        code: 'FILE_TOO_LARGE',
+        limitBytes: maxFileBytes,
+        tier: limits.tier,
+        message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
+          maxFileBytes
+        )}.`,
+      });
+    }
+    if (file.size > limits.remainingStorageBytes) {
+      return res.status(400).json({
+        code: 'STORAGE_QUOTA_EXCEEDED',
+        remainingBytes: limits.remainingStorageBytes,
+        tier: limits.tier,
+        message: `Storage quota exceeded. Remaining space: ${formatStorageSize(
+          limits.remainingStorageBytes
+        )}.`,
+      });
+    }
+  }
+
   const randomFilename = generateRandomString() + safeExt;
 
   try {
@@ -196,7 +236,11 @@ export async function listParts(req: Request, res: Response) {
   }
 }
 
-export async function completeMultipartUpload(req: Request, res: Response) {
+export async function completeMultipartUpload(
+  req: Request,
+  res: Response,
+  limits?: R2UploadLimits
+) {
   const { key, uploadId, parts } = req.body;
 
   try {
@@ -216,6 +260,44 @@ export async function completeMultipartUpload(req: Request, res: Response) {
       return res.status(400).json({ message: 'Unsupported file type.' });
     }
     const expectedMime = multipartExtToMime()[safeExt];
+    const isVideo = expectedMime.startsWith('video/');
+
+    const headMeta = await R2.send(
+      new HeadObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
+    );
+    const actualSize = Number(headMeta.ContentLength || 0);
+
+    if (limits) {
+      const maxFileBytes = isVideo
+        ? limits.maxVideoBytes
+        : limits.maxImageBytes;
+      if (actualSize > maxFileBytes) {
+        await R2.send(
+          new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
+        );
+        return res.status(400).json({
+          code: 'FILE_TOO_LARGE',
+          limitBytes: maxFileBytes,
+          tier: limits.tier,
+          message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
+            maxFileBytes
+          )}.`,
+        });
+      }
+      if (actualSize > limits.remainingStorageBytes) {
+        await R2.send(
+          new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
+        );
+        return res.status(400).json({
+          code: 'STORAGE_QUOTA_EXCEEDED',
+          remainingBytes: limits.remainingStorageBytes,
+          tier: limits.tier,
+          message: `Storage quota exceeded. Remaining space: ${formatStorageSize(
+            limits.remainingStorageBytes
+          )}.`,
+        });
+      }
+    }
 
     const head = await R2.send(
       new GetObjectCommand({
@@ -254,7 +336,7 @@ export async function completeMultipartUpload(req: Request, res: Response) {
       process.env.CLOUDFLARE_BUCKET_URL +
       '/' +
       response?.Location?.split('/').at(-1);
-    return response;
+    return { ...response, fileSize: actualSize };
   } catch (err) {
     console.log('Error', err);
     return res.status(500).json(err);

@@ -120,7 +120,23 @@ const fetchUploadApiEndpoint = async (
   // customFetch does not throw on HTTP errors, and Uppy treats whatever this
   // returns as a successful step
   if (!res.ok) {
-    throw new Error(await res.text().catch(() => ''));
+    const text = await res.text().catch(() => '');
+    let message = text;
+    let code: string | undefined;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed?.message) {
+        message = parsed.message;
+      }
+      if (parsed?.code) {
+        code = parsed.code;
+      }
+    } catch {
+      // plain text body
+    }
+    const err = new Error(message || `Upload request failed (${res.status})`);
+    (err as any).code = code;
+    throw err;
   }
   return res.json();
 };

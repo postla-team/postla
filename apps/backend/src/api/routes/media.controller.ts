@@ -128,11 +128,13 @@ export class MediaController {
     if (!file) {
       throw new BadRequestException('No file provided');
     }
+    await this._mediaService.assertUploadedFileAllowed(org.id, file);
     return this._mediaService.saveFile(
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      file.size || 0
     );
   }
 
@@ -187,6 +189,8 @@ export class MediaController {
       throw new BadRequestException('No file provided');
     }
 
+    await this._mediaService.assertUploadedFileAllowed(org.id, file);
+
     if (preventSave === 'true') {
       return { path: file.path };
     }
@@ -195,7 +199,8 @@ export class MediaController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      file.size || 0
     );
 
     // the AI images the design editor generated and kept in this design
@@ -217,7 +222,12 @@ export class MediaController {
     @Res() res: Response,
     @Param('endpoint') endpoint: string
   ) {
-    const upload = await handleR2Upload(endpoint, req, res);
+    const limits =
+      endpoint === 'create-multipart-upload' ||
+      endpoint === 'complete-multipart-upload'
+        ? await this._mediaService.getR2UploadLimits(org.id)
+        : undefined;
+    const upload = await handleR2Upload(endpoint, req, res, limits);
     // a rejected or failed completion has already answered with its own status
     if (endpoint !== 'complete-multipart-upload' || res.headersSent) {
       return upload;
@@ -232,10 +242,17 @@ export class MediaController {
       name,
       // @ts-ignore
       upload.Location,
-      originalName || undefined
+      originalName || undefined,
+      // @ts-ignore
+      upload.fileSize || 0
     );
 
     res.status(200).json({ ...upload, saved: saveFile });
+  }
+
+  @Get('/storage')
+  getStorageStats(@GetOrgFromRequest() org: Organization) {
+    return this._mediaService.getStorageStats(org.id);
   }
 
   @Get('/:id/status')
@@ -247,12 +264,19 @@ export class MediaController {
   }
 
   @Get('/')
-  getMedia(
+  async getMedia(
     @GetOrgFromRequest() org: Organization,
     @Query('page') page: number,
     @Query('search') search?: string
   ) {
-    return this._mediaService.getMedia(org.id, page, search);
+    const [media, storage] = await Promise.all([
+      this._mediaService.getMedia(org.id, page, search),
+      this._mediaService.getStorageStats(org.id),
+    ]);
+    return {
+      ...media,
+      storage,
+    };
   }
 
   @Get('/video-options')

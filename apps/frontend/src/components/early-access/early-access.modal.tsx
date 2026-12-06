@@ -10,9 +10,12 @@ import {
   BillingPeriod,
   EARLY_ACCESS_PLAN_MAP,
   EARLY_ACCESS_PLANS,
+  formatStorageSize,
+  mbToBytes,
   PaidPlanTier,
   SelectedWaitlistPlan,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { getTierPricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 
 export interface EarlyAccessModalPayload {
   trigger_source: string;
@@ -141,6 +144,16 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
         return t(
           'early_access_trigger_auto_first_comment',
           'Otomatik ilk yorum ücretli paket özelliğidir.'
+        );
+      case 'upload_size_limit':
+        return t(
+          'early_access_trigger_upload_size',
+          'Daha yüksek dosya başına video yükleme limiti için paketini yükseltebilirsin (Pro: 4 GB, Ultimate: 5 GB).'
+        );
+      case 'storage_quota_limit':
+        return t(
+          'early_access_trigger_storage_quota',
+          'Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 500 GB).'
         );
       default:
         return null;
@@ -358,24 +371,34 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
                 {t('early_access_tier_label', 'Tercih edilen paket')}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
-                {EARLY_ACCESS_PLANS.map((plan) => (
-                  <button
-                    key={plan.id}
-                    type="button"
-                    onClick={() => setSelectedTier(plan.id)}
-                    className={clsx(
-                      'px-[10px] py-[9px] rounded-[10px] border text-[12.5px] font-[600] text-center transition-colors cursor-pointer flex flex-col items-center gap-[2px]',
-                      selectedTier === plan.id
-                        ? 'bg-[#0F3D36]/70 border-[#14B8A6] text-[#5EEAD4]'
-                        : 'bg-newBgColor border-newBorder text-textItemBlur hover:text-newTextColor'
-                    )}
-                  >
-                    <span>{plan.name}</span>
-                    <span className="text-[11px] opacity-80">
-                      {plan.channels} kanal
-                    </span>
-                  </button>
-                ))}
+                {EARLY_ACCESS_PLANS.map((plan) => {
+                  const tierPricing = getTierPricing(plan.id.toUpperCase());
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => setSelectedTier(plan.id)}
+                      className={clsx(
+                        'px-[10px] py-[9px] rounded-[10px] border text-[12.5px] font-[600] text-center transition-colors cursor-pointer flex flex-col items-center gap-[2px]',
+                        selectedTier === plan.id
+                          ? 'bg-[#0F3D36]/70 border-[#14B8A6] text-[#5EEAD4]'
+                          : 'bg-newBgColor border-newBorder text-textItemBlur hover:text-newTextColor'
+                      )}
+                    >
+                      <span>{plan.name}</span>
+                      <span className="text-[11px] opacity-80">
+                        {plan.channels} kanal ·{' '}
+                        {formatStorageSize(mbToBytes(tierPricing.max_storage_mb))}
+                      </span>
+                      <span className="text-[10px] opacity-70">
+                        {formatStorageSize(
+                          mbToBytes(tierPricing.max_upload_size_mb)
+                        )}{' '}
+                        video
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

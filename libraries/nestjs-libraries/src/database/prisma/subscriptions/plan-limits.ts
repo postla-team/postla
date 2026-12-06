@@ -7,12 +7,53 @@ export const FREE_PLAN_LIMITS = {
   maxPostsPerMonth: 15,
   maxActiveQueuePosts: 5,
   maxScheduleDaysAhead: 7,
+  maxUploadSizeMb: 500,
+  maxImageSizeMb: 20,
+  maxStorageMb: 2048,
+  mediaRetentionDays: 30,
   features: {
     bulkUpload: false,
     teamMembers: false,
     autoFirstComment: false,
   },
 } as const;
+
+export const PLATFORM_IMAGE_LIMITS = [
+  { platform: 'X (Twitter)', limit: '5 MB (GIF: 15 MB)' },
+  { platform: 'Instagram / Threads', limit: '8 MB' },
+  { platform: 'Facebook', limit: '10 MB' },
+  { platform: 'LinkedIn', limit: '10–20 MB' },
+  { platform: 'Pinterest', limit: '20–32 MB' },
+] as const;
+
+export const PLATFORM_VIDEO_LIMITS = [
+  { platform: 'YouTube', limit: '256 GB' },
+  { platform: 'TikTok', limit: '4 GB' },
+  { platform: 'Pinterest', limit: '2 GB' },
+  { platform: 'Instagram Reels / Threads / Facebook', limit: '1 GB' },
+  { platform: 'X (Twitter)', limit: '512 MB (Premium+)' },
+  { platform: 'LinkedIn', limit: '500 MB' },
+  { platform: 'Bluesky', limit: '100 MB' },
+] as const;
+
+export const mbToBytes = (mb: number): number => Math.round(mb * 1024 * 1024);
+
+export const formatStorageSize = (bytes: number): string => {
+  const safeBytes = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  if (safeBytes < 1024) {
+    return `${Math.round(safeBytes)} B`;
+  }
+  const kb = safeBytes / 1024;
+  if (kb < 1024) {
+    return `${Number(kb.toFixed(1))} KB`;
+  }
+  const mb = kb / 1024;
+  if (mb < 1024) {
+    return `${Number(mb.toFixed(1))} MB`;
+  }
+  const gb = mb / 1024;
+  return `${Number(gb.toFixed(1))} GB`;
+};
 
 export interface EarlyAccessPlanConfig {
   id: PaidPlanTier;
@@ -36,7 +77,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     id: 'standard',
     name: 'Standard',
     subtitle: 'Bireysel içerik üreticileri için.',
-    channels: 5,
+    channels: 7,
     popular: false,
     regularMonthlyUsd: 10,
     regularMonthlyTry: 500,
@@ -47,8 +88,9 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyUsd: 60,
     yearlyTry: 3000,
     features: [
-      '5 bağlı sosyal medya kanalı',
+      '7 bağlı sosyal medya kanalı',
       'Sınırsız aylık ve ileri tarihli zamanlama',
+      'Dosya başına 2 GB video yükleme · 25 GB depolama (60 gün)',
       'MCP (Claude & AI ajan) bağlantısı',
       'Otomatik ilk yorum ve yanıt zinciri',
       'Public API ve 2 Webhook',
@@ -58,7 +100,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     id: 'team',
     name: 'Team',
     subtitle: 'Küçük işletmeler ve markalar için.',
-    channels: 10,
+    channels: 15,
     popular: false,
     regularMonthlyUsd: 20,
     regularMonthlyTry: 1000,
@@ -69,8 +111,9 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyUsd: 120,
     yearlyTry: 6000,
     features: [
-      '10 bağlı sosyal medya kanalı',
+      '15 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
+      'Dosya başına 2 GB video yükleme · 75 GB depolama (90 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'MCP (Claude & AI ajan) bağlantısı',
       'Public API ve 10 Webhook',
@@ -81,7 +124,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     id: 'pro',
     name: 'Pro',
     subtitle: 'Büyüyen ekipler ve çoklu kanallar için.',
-    channels: 30,
+    channels: 45,
     popular: true,
     regularMonthlyUsd: 30,
     regularMonthlyTry: 1500,
@@ -92,8 +135,9 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyUsd: 180,
     yearlyTry: 9000,
     features: [
-      '30 bağlı sosyal medya kanalı',
+      '45 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
+      'Dosya başına 4 GB video yükleme · 200 GB depolama (180 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'Kanal ve gönderi analitiği',
       'MCP (Claude & AI ajan) bağlantısı',
@@ -105,7 +149,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     id: 'ultimate',
     name: 'Ultimate',
     subtitle: 'Ajanslar ve yüksek hacimli ekipler için.',
-    channels: 100,
+    channels: 150,
     popular: false,
     regularMonthlyUsd: 60,
     regularMonthlyTry: 3000,
@@ -116,8 +160,9 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyUsd: 360,
     yearlyTry: 18000,
     features: [
-      '100 bağlı sosyal medya kanalı',
+      '150 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
+      'Dosya başına 5 GB video yükleme · 500 GB depolama (365 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'Gelişmiş analitik ve müşteri grupları',
       'MCP (Claude & AI ajan) bağlantısı',

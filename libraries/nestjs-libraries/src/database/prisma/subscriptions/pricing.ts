@@ -22,6 +22,10 @@ export interface PricingInnerInterface {
   public_api: boolean;
   webhooks: number;
   autoPost: boolean;
+  max_upload_size_mb: number;
+  max_image_size_mb: number;
+  max_storage_mb: number;
+  media_retention_days: number;
 }
 export interface PricingInterface {
   [key: string]: PricingInnerInterface;
@@ -49,12 +53,16 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 0,
+    max_upload_size_mb: FREE_PLAN_LIMITS.maxUploadSizeMb,
+    max_image_size_mb: FREE_PLAN_LIMITS.maxImageSizeMb,
+    max_storage_mb: FREE_PLAN_LIMITS.maxStorageMb,
+    media_retention_days: FREE_PLAN_LIMITS.mediaRetentionDays,
   },
   STANDARD: {
     current: 'STANDARD',
     month_price: 10,
     year_price: 100,
-    channel: 5,
+    channel: 7,
     posts_per_month: 1000000,
     image_generation_count: 0,
     team_members: false,
@@ -71,12 +79,16 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 1000,
+    max_upload_size_mb: 2048,
+    max_image_size_mb: 50,
+    max_storage_mb: 25600,
+    media_retention_days: 60,
   },
   TEAM: {
     current: 'TEAM',
     month_price: 20,
     year_price: 200,
-    channel: 10,
+    channel: 15,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,
@@ -93,12 +105,16 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 3000,
+    max_upload_size_mb: 2048,
+    max_image_size_mb: 50,
+    max_storage_mb: 76800,
+    media_retention_days: 90,
   },
   PRO: {
     current: 'PRO',
     month_price: 30,
     year_price: 300,
-    channel: 30,
+    channel: 45,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,
@@ -115,12 +131,16 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 10000,
+    max_upload_size_mb: 4096,
+    max_image_size_mb: 50,
+    max_storage_mb: 204800,
+    media_retention_days: 180,
   },
   ULTIMATE: {
     current: 'ULTIMATE',
     month_price: 60,
     year_price: 600,
-    channel: 100,
+    channel: 150,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,
@@ -137,5 +157,16 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 30000,
+    max_upload_size_mb: 5120,
+    max_image_size_mb: 50,
+    max_storage_mb: 512000,
+    media_retention_days: 365,
   },
 };
+
+export const getTierPricing = (tier?: string | null): PricingInnerInterface => {
+  return (tier && pricing[tier]) || pricing.FREE;
+};
+
+export const MAX_GLOBAL_VIDEO_UPLOAD_BYTES =
+  pricing.ULTIMATE.max_upload_size_mb * 1024 * 1024;

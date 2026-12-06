@@ -91,12 +91,26 @@ export class PublicIntegrationsController {
       throw new HttpException({ msg: 'No file provided' }, 400);
     }
 
+    try {
+      await this._mediaService.assertUploadedFileAllowed(org.id, file);
+    } catch (err) {
+      if (err instanceof BadRequestException) {
+        const resBody = err.getResponse() as any;
+        throw new HttpException(
+          { msg: resBody?.message || err.message, code: resBody?.code },
+          400
+        );
+      }
+      throw err;
+    }
+
     if (adjust === 'true') {
       return this._mediaService.saveUploadedFile(
         org.id,
         file.filename,
         file.path,
-        file.originalname
+        file.originalname,
+        file.size || 0
       );
     }
 
@@ -104,7 +118,8 @@ export class PublicIntegrationsController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      file.size || 0
     );
   }
 
