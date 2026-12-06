@@ -54,6 +54,8 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
 );
@@ -240,6 +242,8 @@ export const MediaBox: FC<{
   );
   const [selected, setSelected] = useState([]);
   const t = useT();
+  const user = useUser();
+  const canBulkUpload = user?.tier?.bulk_upload !== false;
   const uploaderRef = useRef<any>(null);
   const mediaDirectory = useMediaDirectory();
   const [loading, setLoading] = useState(false);
@@ -306,6 +310,11 @@ export const MediaBox: FC<{
   const addToUpload = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files || []);
+      if (!canBulkUpload && files.length > 1) {
+        e.target.value = '';
+        openEarlyAccessModal({ trigger_source: 'pro_feature_bulk_upload' });
+        return;
+      }
       const totalSize = files.reduce((acc, file) => acc + file.size, 0);
 
       if (totalSize > MAX_UPLOAD_SIZE) {
@@ -324,7 +333,7 @@ export const MediaBox: FC<{
       // @ts-ignore
       uppy.addFiles(files);
     },
-    [toaster, t]
+    [toaster, t, canBulkUpload]
   );
 
   const dragAndDrop = useCallback(
@@ -349,6 +358,11 @@ export const MediaBox: FC<{
         }
       }
 
+      if (!canBulkUpload && files.length > 1) {
+        openEarlyAccessModal({ trigger_source: 'pro_feature_bulk_upload' });
+        return;
+      }
+
       const totalSize = files.reduce((acc, file) => acc + file.size, 0);
 
       if (totalSize > MAX_UPLOAD_SIZE) {
@@ -368,7 +382,7 @@ export const MediaBox: FC<{
         uppy.addFile(file);
       }
     },
-    [toaster, t]
+    [toaster, t, canBulkUpload]
   );
 
   const maximize = useCallback(
@@ -497,10 +511,24 @@ export const MediaBox: FC<{
             ref={uploaderRef}
             onChange={addToUpload}
             className="hidden"
-            multiple={true}
+            multiple={canBulkUpload}
           />
           <div className={clsx('flex gap-[8px]', !standalone && 'mobile:hidden')}>
             {btn}
+            {!canBulkUpload && (
+              <button
+                type="button"
+                onClick={() =>
+                  openEarlyAccessModal({
+                    trigger_source: 'pro_feature_bulk_upload',
+                  })
+                }
+                className="cursor-pointer bg-btnSimple hover:bg-boxHover border border-newBorder flex gap-[8px] h-[44px] px-[14px] justify-center items-center rounded-[8px] text-[13px] font-[500] text-newTextColor transition-colors"
+              >
+                <span>{t('bulk_upload', 'Toplu Yükleme')}</span>
+                <ProBadge />
+              </button>
+            )}
             <ThirdPartyMediaLibrary onImported={() => mutate()} />
           </div>
           {!standalone && !!data?.results?.length && (
@@ -992,13 +1020,12 @@ export const MultiMediaComponent: FC<{
                   <ThirdPartyMedia allData={allData} onChange={changeMedia} />
                 )}
 
-                {!!user?.tier?.ai && (
-                  <>
+                {!!user?.tier?.image_generator &&
+                  (user?.tier?.image_generation_count || 0) > 0 && (
                     <AiImage value={text} onChange={changeMedia} />
-                    {!insertInContent && (
-                      <AiVideo value={text} onChange={changeMedia} />
-                    )}
-                  </>
+                  )}
+                {(user?.tier?.generate_videos || 0) > 0 && !insertInContent && (
+                  <AiVideo value={text} onChange={changeMedia} />
                 )}
               </div>
             )}

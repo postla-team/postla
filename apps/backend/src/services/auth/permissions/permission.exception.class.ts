@@ -13,6 +13,9 @@ export enum Sections {
   ADMIN = 'admin',
   WEBHOOKS = 'webhooks',
   AUTOMATIONS = 'automations',
+  SCHEDULE_HORIZON = 'schedule_horizon',
+  AUTO_FIRST_COMMENT = 'auto_first_comment',
+  BULK_UPLOAD = 'bulk_upload',
 }
 
 export enum AuthorizationActions {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { SubscriptionRepository } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -117,6 +117,10 @@ export class SubscriptionService {
       organizationId,
       customerId
     );
+  }
+
+  clearCustomerId(organizationId: string) {
+    return this._subscriptionRepository.clearCustomerId(organizationId);
   }
 
   updateCancelAt(organizationId: string, cancelAt: number | null) {
@@ -616,5 +620,49 @@ export class SubscriptionService {
       undefined,
       orgId
     );
+  }
+
+  async removeAdminGrantedSubscription(organizationId: string) {
+    const [org, sub] = await Promise.all([
+      this._organizationService.getOrgById(organizationId),
+      this._subscriptionRepository.getSubscriptionByOrgId(organizationId),
+    ]);
+
+    if (!sub || sub.deletedAt) {
+      throw new HttpException(
+        'No subscription found for this organization',
+        400
+      );
+    }
+    if (sub.isLifetime) {
+      throw new HttpException(
+        'Cannot remove a lifetime subscription here',
+        400
+      );
+    }
+    if (org?.paymentId?.startsWith('cus_') && sub.provider !== 'admin') {
+      throw new HttpException(
+        'This organization has a real Stripe customer; use cancel-subscription instead',
+        400
+      );
+    }
+    if (sub.provider !== 'admin' && !org?.paymentId) {
+      throw new HttpException('Not an admin-granted subscription', 400);
+    }
+
+    await this.modifySubscriptionByOrg(
+      organizationId,
+      pricing.FREE.channel || 0,
+      'FREE'
+    );
+    await this._subscriptionRepository.deleteSubscriptionByOrgId(
+      organizationId,
+      sub.provider
+    );
+    if (org?.paymentId && !org.paymentId.startsWith('cus_')) {
+      await this._subscriptionRepository.clearCustomerId(organizationId);
+    }
+
+    return { removed: true };
   }
 }

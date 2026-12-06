@@ -16,7 +16,10 @@ import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
-import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  NotEnoughScopes,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 @Rules(
   'LinkedIn can have maximum one attachment when selecting video, when choosing a carousel on LinkedIn minimum amount of attachment must be two, and only pictures, if uploading a video, LinkedIn can have only one attachment'
@@ -35,9 +38,6 @@ export class LinkedinPageProvider
   analyticsPreviousPeriod = true;
   override maxConcurrentJob = 2; // LinkedIn Page has professional posting limits
   override scopes = [
-    'openid',
-    'profile',
-    'w_member_social',
     'r_basicprofile',
     'rw_organization_admin',
     'w_organization_social',
@@ -62,8 +62,10 @@ export class LinkedinPageProvider
         body: new URLSearchParams({
           grant_type: 'refresh_token',
           refresh_token,
-          client_id: process.env.LINKEDIN_CLIENT_ID!,
-          client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
+          client_id: (process.env.LINKEDIN_PAGE_CLIENT_ID ||
+            process.env.LINKEDIN_CLIENT_ID)!,
+          client_secret: (process.env.LINKEDIN_PAGE_CLIENT_SECRET ||
+            process.env.LINKEDIN_CLIENT_SECRET)!,
         }),
       })
     ).json();
@@ -132,8 +134,10 @@ export class LinkedinPageProvider
   override async generateAuthUrl() {
     const state = makeSecureId(6);
     const codeVerifier = makeSecureId(30);
-    const url = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&prompt=none&client_id=${
-      process.env.LINKEDIN_CLIENT_ID
+    const clientId =
+      process.env.LINKEDIN_PAGE_CLIENT_ID || process.env.LINKEDIN_CLIENT_ID;
+    const url = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${
+      clientId
     }&redirect_uri=${encodeURIComponent(
       `${process.env.FRONTEND_URL}/integrations/social/linkedin-page`
     )}&state=${state}&scope=${encodeURIComponent(this.scopes.join(' '))}`;
@@ -146,34 +150,111 @@ export class LinkedinPageProvider
 
   @DashboardFunction()
   async companies(accessToken: string) {
-    const { elements, ...all } = await (
-      await fetch(
-        'https://api.linkedin.com/v2/organizationalEntityAcls?q=roleAssignee&state=APPROVED&projection=(elements*(role,organizationalTarget~(localizedName,vanityName,logoV2(original~:playableStreams))))',
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'X-Restli-Protocol-Version': '2.0.0',
-            'LinkedIn-Version': LINKEDIN_API_VERSION,
-          },
-        }
-      )
-    ).json();
+    const v2Res = await fetch(
+      'https://api.linkedin.com/v2/organizationalEntityAcls?q=roleAssignee&state=APPROVED&projection=(elements*(role,organizationalTarget~(localizedName,vanityName,logoV2(original~:playableStreams))))',
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'X-Restli-Protocol-Version': '2.0.0',
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+        },
+      }
+    );
 
-    return (elements || [])
-      .filter(
-        (e: any) =>
-          e['organizationalTarget~'] &&
-          ['ADMINISTRATOR', 'CONTENT_ADMINISTRATOR'].includes(e.role)
-      )
-      .map((e: any) => ({
-        id: e.organizationalTarget.split(':').pop(),
-        page: e.organizationalTarget.split(':').pop(),
-        username: e['organizationalTarget~'].vanityName,
-        name: e['organizationalTarget~'].localizedName,
-        picture:
-          e['organizationalTarget~'].logoV2?.['original~']?.elements?.[0]
-            ?.identifiers?.[0]?.identifier,
-      }));
+    if (v2Res.ok) {
+      const { elements } = await v2Res.json();
+      return (elements || [])
+        .filter(
+          (e: any) =>
+            e['organizationalTarget~'] &&
+            ['ADMINISTRATOR', 'CONTENT_ADMINISTRATOR'].includes(e.role)
+        )
+        .map((e: any) => ({
+          id: e.organizationalTarget.split(':').pop(),
+          page: e.organizationalTarget.split(':').pop(),
+          username: e['organizationalTarget~'].vanityName,
+          name: e['organizationalTarget~'].localizedName,
+          picture:
+            e['organizationalTarget~'].logoV2?.['original~']?.elements?.[0]
+              ?.identifiers?.[0]?.identifier,
+        }));
+    }
+
+    const errText = await v2Res.text().catch(() => '');
+    console.error(
+      '[linkedin-page] v2 organizationalEntityAcls failed:',
+      v2Res.status,
+      errText
+    );
+
+    // Fallback to LinkedIn REST organizationAcls when v2 projection returns 400
+    const restRes = await fetch(
+      'https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED',
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'X-Restli-Protocol-Version': '2.0.0',
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+        },
+      }
+    );
+
+    if (!restRes.ok) {
+      const restErr = await restRes.text().catch(() => '');
+      console.error(
+        '[linkedin-page] rest organizationAcls failed:',
+        restRes.status,
+        restErr
+      );
+      throw new Error(
+        `LinkedIn Page lookup failed (v2 HTTP ${v2Res.status}, REST HTTP ${restRes.status})`
+      );
+    }
+
+    const restData = await restRes.json();
+    const adminAcls = (restData?.elements || []).filter((e: any) =>
+      ['ADMINISTRATOR', 'CONTENT_ADMINISTRATOR'].includes(e.role)
+    );
+
+    const orgs = await Promise.all(
+      adminAcls.map(async (e: any) => {
+        const urn: string = e.organization || e.organizationalTarget || '';
+        const orgId = urn.split(':').pop();
+        if (!orgId) return null;
+
+        const orgRes = await fetch(
+          `https://api.linkedin.com/rest/organizations/${encodeURIComponent(orgId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'X-Restli-Protocol-Version': '2.0.0',
+              'LinkedIn-Version': LINKEDIN_API_VERSION,
+            },
+          }
+        );
+
+        if (!orgRes.ok) {
+          return {
+            id: orgId,
+            page: orgId,
+            username: orgId,
+            name: `Organization ${orgId}`,
+            picture: undefined,
+          };
+        }
+
+        const org = await orgRes.json();
+        return {
+          id: orgId,
+          page: orgId,
+          username: org.vanityName || orgId,
+          name: org.localizedName || `Organization ${orgId}`,
+          picture: undefined,
+        };
+      })
+    );
+
+    return orgs.filter(Boolean);
   }
 
   async reConnect(
@@ -234,45 +315,73 @@ export class LinkedinPageProvider
       'redirect_uri',
       `${process.env.FRONTEND_URL}/integrations/social/linkedin-page`
     );
-    body.append('client_id', process.env.LINKEDIN_CLIENT_ID!);
-    body.append('client_secret', process.env.LINKEDIN_CLIENT_SECRET!);
+    body.append(
+      'client_id',
+      (process.env.LINKEDIN_PAGE_CLIENT_ID || process.env.LINKEDIN_CLIENT_ID)!
+    );
+    body.append(
+      'client_secret',
+      (process.env.LINKEDIN_PAGE_CLIENT_SECRET ||
+        process.env.LINKEDIN_CLIENT_SECRET)!
+    );
 
-    const {
-      access_token: accessToken,
-      expires_in: expiresIn,
-      refresh_token: refreshToken,
-      scope,
-    } = await (
-      await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
+    const tokenResponse = await fetch(
+      'https://www.linkedin.com/oauth/v2/accessToken',
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body,
-      })
-    ).json();
+      }
+    );
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || tokenData.error || !tokenData.access_token) {
+      console.error(
+        `[linkedin-page] token exchange failed: status=${tokenResponse.status} error=${tokenData.error || ''} description=${tokenData.error_description || ''}`
+      );
+      throw new NotEnoughScopes(
+        tokenData.error_description ||
+          tokenData.error ||
+          `LinkedIn Page token exchange failed (HTTP ${tokenResponse.status})`
+      );
+    }
+    const {
+      access_token: accessToken,
+      expires_in: expiresIn,
+      refresh_token: refreshToken,
+      scope,
+    } = tokenData;
 
     this.checkScopes(this.scopes, scope);
 
-    const {
-      name,
-      sub: id,
-      picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const { vanityName } = await (
+    const me = await (
       await fetch('https://api.linkedin.com/v2/me', {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
       })
-    ).json();
+    )
+      .json()
+      .catch(() => ({}));
+
+    const userinfo = await (
+      await fetch('https://api.linkedin.com/v2/userinfo', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      })
+    )
+      .json()
+      .catch(() => ({}));
+
+    const id = userinfo?.sub || me?.id;
+    const name =
+      userinfo?.name ||
+      `${me?.localizedFirstName || ''} ${me?.localizedLastName || ''}`.trim() ||
+      'LinkedIn Page';
+    const picture = userinfo?.picture || '';
+    const vanityName = me?.vanityName || '';
 
     // without the member id every failed lookup would share one placeholder,
     // and with it the tokens of every channel connected that way
@@ -315,10 +424,18 @@ export class LinkedinPageProvider
     id: string,
     accessToken: string,
     postDetails: PostDetails[],
-    integration: Integration
+    integration: Integration,
+    progress?: (response: PostResponse) => Promise<unknown> | unknown
   ): Promise<PostResponse[]> {
     this.checkPageId(id, integration);
-    return super.post(id, accessToken, postDetails, integration, 'company');
+    return super.post(
+      id,
+      accessToken,
+      postDetails,
+      integration,
+      progress,
+      'company'
+    );
   }
 
   // checkPostStatus / finalizePost are inherited as-is: the company context
@@ -522,7 +639,7 @@ export class LinkedinPageProvider
     // Also fetch social actions (likes, comments, shares) for the specific post
     let socialActions: SocialActionsResponse | null = null;
     try {
-      const socialActionsUrl = `https://api.linkedin.com/v2/socialActions/${encodeURIComponent(
+      const socialActionsUrl = `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(
         postId
       )}`;
       socialActions = await (
@@ -648,7 +765,7 @@ export class LinkedinPageProvider
       likesSummary: { totalLikes },
     } = await (
       await this.fetch(
-        `https://api.linkedin.com/v2/socialActions/${encodeURIComponent(id)}`,
+        `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(id)}`,
         {
           method: 'GET',
           headers: {
@@ -726,7 +843,7 @@ export class LinkedinPageProvider
       likesSummary: { totalLikes },
     } = await (
       await this.fetch(
-        `https://api.linkedin.com/v2/socialActions/${encodeURIComponent(id)}`,
+        `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(id)}`,
         {
           method: 'GET',
           headers: {
@@ -742,13 +859,15 @@ export class LinkedinPageProvider
     if (totalLikes >= fields.likesAmount) {
       await timer(2000);
       await this.fetch(
-        `https://api.linkedin.com/v2/socialActions/${decodeURIComponent(
+        `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(
           id
         )}/comments`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'X-Restli-Protocol-Version': '2.0.0',
+            'LinkedIn-Version': LINKEDIN_API_VERSION,
             Authorization: `Bearer ${integration.token}`,
           },
           body: JSON.stringify({

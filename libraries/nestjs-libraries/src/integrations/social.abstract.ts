@@ -13,7 +13,7 @@ import {
   getSsrfSafeDispatcher,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import sharp from 'sharp';
-import { createReadStream, readFileSync, statSync } from 'fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'fs';
 import { resolve, sep } from 'path';
 import { Readable } from 'stream';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
@@ -37,6 +37,79 @@ export const stripQuery = (url: string) => {
     return url.split('?')[0];
   }
 };
+
+// Resolves an HTTP(S) upload URL hosted by this Postla instance back to its
+// local UPLOAD_DIRECTORY path when STORAGE_PROVIDER=local, avoiding an
+// unnecessary self-HTTP loopback that SSRF protection blocks on localhost.
+export function resolveLocalUploadPath(path: string): string | undefined {
+  if (
+    process.env.STORAGE_PROVIDER !== 'local' ||
+    !process.env.UPLOAD_DIRECTORY ||
+    !path?.startsWith('http')
+  ) {
+    return undefined;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(path);
+  } catch {
+    return undefined;
+  }
+
+  const allowedOrigins = new Set<string>();
+  for (const raw of [
+    process.env.FRONTEND_URL,
+    process.env.MAIN_URL,
+    process.env.NEXT_PUBLIC_BACKEND_URL,
+  ]) {
+    if (!raw) continue;
+    try {
+      allowedOrigins.add(new URL(raw).origin);
+    } catch {
+      // Ignore malformed env URLs
+    }
+  }
+
+  if (!allowedOrigins.has(parsed.origin)) {
+    return undefined;
+  }
+
+  let uploadPrefix = (
+    process.env.NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY || '/uploads'
+  ).trim();
+  if (!uploadPrefix.startsWith('/')) {
+    uploadPrefix = `/${uploadPrefix}`;
+  }
+  uploadPrefix = uploadPrefix.replace(/\/+$/, '');
+
+  const prefixes = [`${uploadPrefix}/`, `/api${uploadPrefix}/`];
+  const matchedPrefix = prefixes.find((p) => parsed.pathname.startsWith(p));
+  if (!matchedPrefix) {
+    return undefined;
+  }
+
+  let relPath: string;
+  try {
+    relPath = decodeURIComponent(
+      parsed.pathname.slice(matchedPrefix.length)
+    ).replace(/^\/+/, '');
+  } catch {
+    return undefined;
+  }
+
+  if (!relPath) {
+    return undefined;
+  }
+
+  const base = resolve(process.env.UPLOAD_DIRECTORY);
+  const filePath = resolve(base, relPath);
+  if (!filePath.startsWith(base + sep)) {
+    return undefined;
+  }
+
+  return existsSync(filePath) ? filePath : undefined;
+}
 
 export type ValidityMedia = {
   path: string;
@@ -155,7 +228,7 @@ export class NotEnoughScopes {
   ) {}
 }
 
-function safeStringify(obj: any) {
+export function safeStringify(obj: any) {
   const seen = new WeakSet();
 
   return JSON.stringify(obj, (key, value) => {
@@ -343,6 +416,11 @@ export abstract class SocialAbstract {
   // hand straight to sharp. Lives here rather than in a helper so it can
   // classify a stall like the ranged reads below do.
   protected async readOrFetch(path: string, retried = false): Promise<Buffer> {
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath) {
+      return readFileSync(localPath);
+    }
+
     if (path.indexOf('http') !== 0) {
       return readFileSync(this.localMediaPath(path));
     }
@@ -384,6 +462,11 @@ export abstract class SocialAbstract {
   // Resolves the total byte size of the media without loading it into memory:
   // a HEAD request for remote URLs, statSync for local files.
   protected async mediaSize(path: string, identifier = ''): Promise<number> {
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath) {
+      return statSync(localPath).size;
+    }
+
     if (path.indexOf('http') === 0) {
       // the media path is user-influenced, keep the SSRF-safe dispatcher that
       // this.fetch applies to every other outbound request. identity encoding
@@ -410,6 +493,13 @@ export abstract class SocialAbstract {
     }
 
     return statSync(this.localMediaPath(path, identifier)).size;
+  }
+
+  // Resolves an HTTP(S) upload URL hosted by this Postla instance back to its
+  // local UPLOAD_DIRECTORY path when STORAGE_PROVIDER=local, avoiding an
+  // unnecessary self-HTTP loopback that SSRF protection blocks on localhost.
+  protected resolveLocalUploadPath(path: string): string | undefined {
+    return resolveLocalUploadPath(path);
   }
 
   // Media that isn't a remote url is read from the worker's disk. The stored
@@ -443,70 +533,71 @@ export abstract class SocialAbstract {
     identifier = '',
     retried = false
   ): Promise<Buffer> {
-    if (path.indexOf('http') === 0) {
-      setHeartbeatDetails(
-        `media chunk ${start}-${end} ${stripQuery(path)}`
-      );
-      try {
-        const response = await fetch(path, {
-          headers: {
-            Range: `bytes=${start}-${end}`,
-            'accept-encoding': 'identity',
-          },
-          dispatcher: getSsrfSafeDispatcher(),
-          // The store answers the headers in well under a second and then
-          // stops mid-body. Without a deadline that read never settles, and
-          // the activity keeps its worker slot until the process restarts: a
-          // startToCloseTimeout fails the activity on the server but does not
-          // stop the function, which nothing here subscribes to cancellation
-          // to notice. Healthy reads of these chunk sizes finish in under 2s.
-          signal: AbortSignal.timeout(MEDIA_READ_TIMEOUT),
-        } as any);
-        // Anything but 206 means the server ignored the Range header: buffering
-        // response.body here would silently load the whole file into memory and
-        // upload corrupted chunks.
-        if (response.status !== 206) {
-          await response.body?.cancel().catch(() => {});
-          throw new BadBody(
-            identifier,
-            rangeReadFailure(response),
-            Buffer.from('{}'),
-            `Media server did not honor the range request (status ${response.status})`
-          );
-        }
-        return Buffer.from(await response.arrayBuffer());
-      } catch (err) {
-        if (!isReadTimeout(err)) {
-          throw err;
-        }
-
-        // A stall is transient and nothing has been sent to the platform yet,
-        // so read the same range once more before giving up.
-        if (!retried) {
-          return this.mediaChunk(path, start, end, identifier, true);
-        }
-
-        // BadBody rather than a retryable error: the read already retried
-        // itself, and repeating the publish would re-read the same media and
-        // re-upload everything already sent while holding the provider's
-        // queue slot. The message is what the user is shown.
-        throw new BadBody(
-          identifier,
-          JSON.stringify({ timeoutMs: MEDIA_READ_TIMEOUT, start, end }),
-          Buffer.from('{}'),
-          'We could not read the media for this post, so it was not published'
-        );
-      }
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath || path.indexOf('http') !== 0) {
+      const filePath = localPath || this.localMediaPath(path, identifier);
+      return new Promise((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        createReadStream(filePath, { start, end })
+          .on('data', (chunk) => chunks.push(chunk as Buffer))
+          .on('end', () => resolve(Buffer.concat(chunks)))
+          .on('error', reject);
+      });
     }
 
-    const filePath = this.localMediaPath(path, identifier);
-    return new Promise((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      createReadStream(filePath, { start, end })
-        .on('data', (chunk) => chunks.push(chunk as Buffer))
-        .on('end', () => resolve(Buffer.concat(chunks)))
-        .on('error', reject);
-    });
+    setHeartbeatDetails(
+      `media chunk ${start}-${end} ${stripQuery(path)}`
+    );
+    try {
+      const response = await fetch(path, {
+        headers: {
+          Range: `bytes=${start}-${end}`,
+          'accept-encoding': 'identity',
+        },
+        dispatcher: getSsrfSafeDispatcher(),
+        // The store answers the headers in well under a second and then
+        // stops mid-body. Without a deadline that read never settles, and
+        // the activity keeps its worker slot until the process restarts: a
+        // startToCloseTimeout fails the activity on the server but does not
+        // stop the function, which nothing here subscribes to cancellation
+        // to notice. Healthy reads of these chunk sizes finish in under 2s.
+        signal: AbortSignal.timeout(MEDIA_READ_TIMEOUT),
+      } as any);
+      // Anything but 206 means the server ignored the Range header: buffering
+      // response.body here would silently load the whole file into memory and
+      // upload corrupted chunks.
+      if (response.status !== 206) {
+        await response.body?.cancel().catch(() => {});
+        throw new BadBody(
+          identifier,
+          rangeReadFailure(response),
+          Buffer.from('{}'),
+          `Media server did not honor the range request (status ${response.status})`
+        );
+      }
+      return Buffer.from(await response.arrayBuffer());
+    } catch (err) {
+      if (!isReadTimeout(err)) {
+        throw err;
+      }
+
+      // A stall is transient and nothing has been sent to the platform yet,
+      // so read the same range once more before giving up.
+      if (!retried) {
+        return this.mediaChunk(path, start, end, identifier, true);
+      }
+
+      // BadBody rather than a retryable error: the read already retried
+      // itself, and repeating the publish would re-read the same media and
+      // re-upload everything already sent while holding the provider's
+      // queue slot. The message is what the user is shown.
+      throw new BadBody(
+        identifier,
+        JSON.stringify({ timeoutMs: MEDIA_READ_TIMEOUT, start, end }),
+        Buffer.from('{}'),
+        'We could not read the media for this post, so it was not published'
+      );
+    }
   }
 
   // Opens the media as a Node stream. The media path is user-influenced, so
@@ -516,6 +607,11 @@ export abstract class SocialAbstract {
     path: string,
     identifier = ''
   ): Promise<Readable> {
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath) {
+      return createReadStream(localPath);
+    }
+
     if (path.indexOf('http') !== 0) {
       return createReadStream(this.localMediaPath(path, identifier));
     }
@@ -762,20 +858,31 @@ export abstract class SocialAbstract {
   }
 
   checkScopes(required: string[], got: string | string[]) {
-    if (Array.isArray(got)) {
-      if (!required.every((scope) => got.includes(scope))) {
-        throw new NotEnoughScopes();
-      }
-
-      return true;
+    if (!got || (Array.isArray(got) && got.length === 0)) {
+      console.error(
+        `[${this.identifier}] OAuth token exchange returned no scopes (required: ${required.join(', ')})`
+      );
+      throw new NotEnoughScopes(
+        'OAuth token exchange failed: provider returned no scopes. Check server logs for the provider error.'
+      );
     }
 
-    const newGot = decodeURIComponent(got);
+    const gotArray = Array.isArray(got)
+      ? got
+      : (() => {
+          const newGot = decodeURIComponent(got);
+          const splitType = newGot.indexOf(',') > -1 ? ',' : ' ';
+          return newGot.split(splitType).filter(Boolean);
+        })();
 
-    const splitType = newGot.indexOf(',') > -1 ? ',' : ' ';
-    const gotArray = newGot.split(splitType);
-    if (!required.every((scope) => gotArray.includes(scope))) {
-      throw new NotEnoughScopes();
+    const missing = required.filter((scope) => !gotArray.includes(scope));
+    if (missing.length > 0) {
+      console.error(
+        `[${this.identifier}] Missing required OAuth scopes: ${missing.join(', ')} (got: ${gotArray.join(', ')})`
+      );
+      throw new NotEnoughScopes(
+        `Not enough scopes (missing: ${missing.join(', ')}). When choosing a provider, please grant all required scopes.`
+      );
     }
 
     return true;

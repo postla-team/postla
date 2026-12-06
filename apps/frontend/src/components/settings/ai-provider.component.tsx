@@ -1,0 +1,430 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import useSWR, { useSWRConfig } from 'swr';
+import clsx from 'clsx';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import {
+  BYOK_AI_PROVIDERS,
+  BYOK_AI_PROVIDER_MAP,
+  ByokAiProviderId,
+} from '@gitroom/nestjs-libraries/ai/ai-providers.config';
+
+interface AiProviderStatus {
+  configured: boolean;
+  source: 'byok' | 'server' | 'none';
+  provider: ByokAiProviderId | null;
+  model: string | null;
+  baseUrl: string | null;
+  apiKeyMasked: string | null;
+}
+
+export const AiProviderComponent = () => {
+  const fetch = useFetch();
+  const toast = useToaster();
+  const user = useUser();
+  const { mutate: globalMutate } = useSWRConfig();
+
+  const fetcher = useCallback(async (): Promise<AiProviderStatus> => {
+    const res = await fetch('/settings/ai-provider');
+    return res.json();
+  }, [fetch]);
+
+  const { data, isLoading, mutate } = useSWR<AiProviderStatus>(
+    'ai-provider-config',
+    fetcher,
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    }
+  );
+
+  const [selectedProvider, setSelectedProvider] =
+    useState<ByokAiProviderId>('openrouter');
+  const [apiKey, setApiKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [model, setModel] = useState(
+    BYOK_AI_PROVIDER_MAP.openrouter.defaultModel
+  );
+  const [baseUrl, setBaseUrl] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!data || initialized) {
+      return;
+    }
+    const nextProvider: ByokAiProviderId =
+      data.provider && data.provider in BYOK_AI_PROVIDER_MAP
+        ? data.provider
+        : 'openrouter';
+    setSelectedProvider(nextProvider);
+    setModel(data.model || BYOK_AI_PROVIDER_MAP[nextProvider].defaultModel);
+    setBaseUrl(data.baseUrl || '');
+    setInitialized(true);
+  }, [data, initialized]);
+
+  const activeConfig = BYOK_AI_PROVIDER_MAP[selectedProvider];
+  const isReadOnly = user?.role === 'USER';
+  const isSameAsSaved =
+    data?.source === 'byok' && data?.provider === selectedProvider;
+
+  const handleSelectProvider = (providerId: ByokAiProviderId) => {
+    const cfg = BYOK_AI_PROVIDER_MAP[providerId];
+    setSelectedProvider(providerId);
+    setTestResult(null);
+    setApiKey('');
+    if (data?.source === 'byok' && data?.provider === providerId) {
+      setModel(data.model || cfg.defaultModel);
+      setBaseUrl(data.baseUrl || '');
+    } else {
+      setModel(cfg.defaultModel);
+      setBaseUrl('');
+    }
+  };
+
+  const buildPayload = () => ({
+    provider: selectedProvider,
+    apiKey: apiKey.trim() || undefined,
+    model: model.trim(),
+    baseUrl: activeConfig.requiresBaseUrl ? baseUrl.trim() : undefined,
+  });
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch('/settings/ai-provider/test', {
+        method: 'POST',
+        body: JSON.stringify(buildPayload()),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setTestResult({
+          ok: false,
+          message:
+            json?.message || json?.error || 'Bağlantı testi başarısız oldu.',
+        });
+      } else {
+        setTestResult({
+          ok: true,
+          message: `Bağlantı başarılı (${json.model}): "${json.reply}"`,
+        });
+      }
+    } catch (err: any) {
+      setTestResult({
+        ok: false,
+        message: err?.message || 'Bağlantı testi sırasında hata oluştu.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setTestResult(null);
+    try {
+      const res = await fetch('/settings/ai-provider', {
+        method: 'POST',
+        body: JSON.stringify(buildPayload()),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json?.message || 'Ayarlar kaydedilemedi.';
+        setTestResult({ ok: false, message: msg });
+        toast.show(msg, 'warning');
+        return;
+      }
+      await mutate(json, false);
+      await globalMutate('/user/self');
+      setApiKey('');
+      setTestResult({
+        ok: true,
+        message: 'AI sağlayıcısı şifreli olarak kaydedildi.',
+      });
+      toast.show('AI sağlayıcısı kaydedildi', 'success');
+    } catch (err: any) {
+      toast.show(err?.message || 'Ayarlar kaydedilemedi.', 'warning');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    setRemoving(true);
+    setTestResult(null);
+    try {
+      const res = await fetch('/settings/ai-provider', {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => ({}));
+      await mutate(json, false);
+      await globalMutate('/user/self');
+      setApiKey('');
+      setBaseUrl('');
+      toast.show('AI sağlayıcısı kaldırıldı', 'success');
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="my-[16px] bg-sixth border border-fifth rounded-[8px] p-[24px] text-newTextColor/70">
+        AI sağlayıcı ayarları yükleniyor...
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-[20px]">
+      <div className="flex flex-col gap-[6px]">
+        <h3 className="text-[20px] font-[600] text-newTextColor">
+          AI Sağlayıcı (Kendi API Anahtarını Getir · BYOK)
+        </h3>
+        <p className="text-[13px] text-textItemBlur leading-[1.6]">
+          Site içi AI asistanını ek komisyon olmadan kendi ücretsiz veya
+          ücretli API anahtarınızla kullanın. Anahtarınız sunucuda şifreli
+          saklanır ve yalnızca seçtiğiniz sağlayıcıya istek atılır.
+        </p>
+      </div>
+
+      {data?.configured && data.source === 'byok' && data.provider && (
+        <div className="rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 p-[16px] flex flex-wrap items-center justify-between gap-[12px]">
+          <div className="flex flex-col gap-[4px]">
+            <div className="text-[14px] font-[600] text-emerald-300">
+              Aktif Sağlayıcı:{' '}
+              {BYOK_AI_PROVIDER_MAP[data.provider]?.name || data.provider}
+            </div>
+            <div className="text-[12px] text-newTextColor/80">
+              Model: <code className="font-mono">{data.model}</code>
+              {data.apiKeyMasked ? (
+                <>
+                  {' · '}Anahtar:{' '}
+                  <code className="font-mono">{data.apiKeyMasked}</code>
+                </>
+              ) : null}
+              {data.baseUrl ? (
+                <>
+                  {' · '}URL: <code className="font-mono">{data.baseUrl}</code>
+                </>
+              ) : null}
+            </div>
+          </div>
+          {!isReadOnly && (
+            <button
+              type="button"
+              disabled={removing}
+              onClick={handleRemove}
+              className="px-[14px] py-[8px] rounded-[8px] border border-red-500/40 text-red-400 text-[13px] font-[500] hover:bg-red-500/10 disabled:opacity-50"
+            >
+              {removing ? 'Kaldırılıyor...' : 'Bağlantıyı Kaldır'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {data?.configured && data.source === 'server' && (
+        <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[14px] text-[13px] text-newTextColor/80">
+          Şu anda sunucu varsayılan OpenAI yapılandırması aktif (
+          <code className="font-mono">{data.model}</code>). Aşağıdan kendi
+          sağlayıcınızı bağlayarak üzerine yazabilirsiniz.
+        </div>
+      )}
+
+      {isReadOnly && (
+        <div className="rounded-[10px] border border-amber-500/30 bg-amber-500/10 p-[12px] text-[13px] text-amber-200">
+          Çalışma alanı AI sağlayıcı ayarlarını yalnızca yöneticiler (Admin /
+          SuperAdmin) değiştirebilir.
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 tablet:grid-cols-2 mobile:grid-cols-1 gap-[12px]">
+        {BYOK_AI_PROVIDERS.map((provider) => {
+          const isSelected = selectedProvider === provider.id;
+          return (
+            <div
+              key={provider.id}
+              onClick={() => handleSelectProvider(provider.id)}
+              className={clsx(
+                'cursor-pointer rounded-[10px] border p-[14px] flex flex-col justify-between gap-[10px] transition-colors',
+                isSelected
+                  ? 'border-emerald-500 bg-emerald-500/10'
+                  : 'border-newBorder bg-newBgColorInner hover:border-newTextColor/40'
+              )}
+            >
+              <div className="flex flex-col gap-[6px]">
+                <div className="flex items-center justify-between gap-[8px]">
+                  <span className="text-[14px] font-[600] text-newTextColor">
+                    {provider.name}
+                  </span>
+                  <span className="text-[11px] px-[8px] py-[2px] rounded-full bg-newColColor text-newTextColor/80 whitespace-nowrap">
+                    {provider.badge}
+                  </span>
+                </div>
+                <p className="text-[12px] text-textItemBlur leading-[1.45]">
+                  {provider.description}
+                </p>
+              </div>
+              <a
+                href={provider.docsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-[12px] text-emerald-400 hover:underline font-[500] inline-flex items-center gap-[4px] w-fit"
+              >
+                API Anahtarı Al ({provider.docsLabel}) ↗
+              </a>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[20px] flex flex-col gap-[16px]">
+        <div className="flex items-center justify-between gap-[12px] flex-wrap">
+          <div className="text-[15px] font-[600] text-newTextColor">
+            {activeConfig.name} Yapılandırması
+          </div>
+          <a
+            href={activeConfig.docsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[12px] text-emerald-400 hover:underline"
+          >
+            {activeConfig.docsLabel} ↗
+          </a>
+        </div>
+
+        {activeConfig.requiresBaseUrl && (
+          <div className="flex flex-col gap-[6px]">
+            <label className="text-[13px] font-[500] text-newTextColor">
+              HTTPS Endpoint URL
+            </label>
+            <input
+              type="url"
+              value={baseUrl}
+              disabled={isReadOnly}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder="https://ollama.com/v1"
+              className="h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
+            />
+            <span className="text-[12px] text-textItemBlur">
+              Postla bulut sunucularından çalıştığı için{' '}
+              <code>localhost</code> / yerel IP adreslerine erişilemez; yalnızca
+              internete açık HTTPS OpenAI-uyumlu uç noktalar (<code>/v1</code>)
+              desteklenir.
+            </span>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-[6px]">
+          <label className="text-[13px] font-[500] text-newTextColor">
+            API Anahtarı{' '}
+            {!activeConfig.requiresApiKey && (
+              <span className="text-textItemBlur font-[400]">
+                (sunucunuz gerektiriyorsa opsiyonel)
+              </span>
+            )}
+          </label>
+          <div className="flex gap-[8px]">
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={apiKey}
+              disabled={isReadOnly}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={
+                isSameAsSaved && data?.apiKeyMasked
+                  ? `Mevcut kayıtlı anahtar: ${data.apiKeyMasked} (değiştirmek için yenisini yazın)`
+                  : 'API anahtarınızı yapıştırın'
+              }
+              autoComplete="new-password"
+              className="flex-1 h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((prev) => !prev)}
+              className="px-[12px] h-[42px] rounded-[8px] border border-newBorder bg-newBgColor text-[12px] text-newTextColor/80 hover:text-newTextColor"
+            >
+              {showKey ? 'Gizle' : 'Göster'}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-[8px]">
+          <label className="text-[13px] font-[500] text-newTextColor">
+            Model Adı
+          </label>
+          <input
+            type="text"
+            value={model}
+            disabled={isReadOnly}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder={activeConfig.defaultModel}
+            className="h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
+          />
+          <div className="flex flex-wrap gap-[6px]">
+            {activeConfig.suggestedModels.map((suggested) => (
+              <button
+                key={suggested}
+                type="button"
+                disabled={isReadOnly}
+                onClick={() => setModel(suggested)}
+                className={clsx(
+                  'px-[10px] py-[4px] rounded-[6px] text-[12px] border transition-colors disabled:opacity-50',
+                  model === suggested
+                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                    : 'border-newBorder bg-newBgColor text-textItemBlur hover:text-newTextColor'
+                )}
+              >
+                {suggested}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {testResult && (
+          <div
+            className={clsx(
+              'rounded-[8px] border p-[12px] text-[13px]',
+              testResult.ok
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-red-500/40 bg-red-500/10 text-red-300'
+            )}
+          >
+            {testResult.message}
+          </div>
+        )}
+
+        {!isReadOnly && (
+          <div className="flex flex-wrap items-center gap-[10px] pt-[4px]">
+            <button
+              type="button"
+              disabled={testing || saving || !model.trim()}
+              onClick={handleTest}
+              className="h-[40px] px-[16px] rounded-[8px] border border-newBorder bg-newBgColor text-[13px] font-[500] text-newTextColor hover:bg-boxHover disabled:opacity-50"
+            >
+              {testing ? 'Test Ediliyor...' : 'Bağlantıyı Test Et'}
+            </button>
+            <button
+              type="button"
+              disabled={saving || testing || !model.trim()}
+              onClick={handleSave}
+              className="h-[40px] px-[20px] rounded-[8px] bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-[600] disabled:opacity-50"
+            >
+              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

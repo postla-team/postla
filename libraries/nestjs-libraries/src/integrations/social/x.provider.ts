@@ -157,12 +157,26 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     return true;
   }
 
-  override handleErrors(body: string):
+  override handleErrors(
+    body: string,
+    status?: number
+  ):
     | {
         type: 'refresh-token' | 'bad-body' | 'retry';
         value: string;
       }
     | undefined {
+    if (
+      status === 402 ||
+      /credits?\s*depleted|CreditsDepleted/i.test(body)
+    ) {
+      return {
+        type: 'bad-body',
+        value:
+          'Your X API credits are depleted. Please check your X Developer Portal billing/credits and try again.',
+      };
+    }
+
     if (body.includes('You are not permitted to perform this action')) {
       return {
         type: 'bad-body',
@@ -857,7 +871,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             .gif()
                             .toBuffer(),
                           {
-                            media_type: (lookup(m.path) || '') as any,
+                            media_type: 'image/gif' as any,
                           }
                         )
                   ),
@@ -868,6 +882,19 @@ export class XProvider extends SocialAbstract implements SocialProvider {
 
         if (!uploaded?.mediaId) {
           continue;
+        }
+
+        if (!hasExtension(m.path, 'mp4') && m.alt?.trim()) {
+          try {
+            const createMeta = (client.v2 as any)?.createMediaMetadata;
+            if (typeof createMeta === 'function') {
+              await createMeta.call(client.v2, uploaded.mediaId, {
+                alt_text: { text: m.alt.trim().slice(0, 1000) },
+              });
+            }
+          } catch {
+            // Best effort: never fail a tweet publish over alt text metadata
+          }
         }
 
         media[p.id] = media[p.id] || [];

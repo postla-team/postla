@@ -329,6 +329,7 @@ const ApplyCouponModal: FC<{ close: () => void }> = ({ close }) => {
 const ChargesModal: FC<{ close: () => void }> = ({ close }) => {
   const fetch = useFetch();
   const t = useT();
+  const user = useUser();
   const { openModal } = useModals();
   const { data: charges, mutate } = useCharges();
   const toast = useToaster();
@@ -553,13 +554,15 @@ const ChargesModal: FC<{ close: () => void }> = ({ close }) => {
           {t('refund_selected', 'Refund Selected')}
           {selected.size > 0 && ` (${selected.size})`}
         </Button>
-        <Button
-          onClick={handleCancel}
-          loading={cancelling}
-          className="!bg-red-700 rounded-[4px]"
-        >
-          {t('cancel_subscription', 'Cancel Subscription')}
-        </Button>
+        {!user?.adminGrantedSubscription && (
+          <Button
+            onClick={handleCancel}
+            loading={cancelling}
+            className="!bg-red-700 rounded-[4px]"
+          >
+            {t('cancel_subscription', 'Cancel Subscription')}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -630,6 +633,71 @@ export const Subscription = () => {
           </option>
         ))}
     </Select>
+  );
+};
+
+// Shown only for admin-granted subscriptions (see `adminGrantedSubscription` on
+// /self). Removing downgrades the account to FREE without touching Stripe, so a
+// real paid subscription can never be removed here.
+const RemoveSubscription = () => {
+  const fetch = useFetch();
+  const t = useT();
+  const remove = useCallback(async () => {
+    if (
+      !(await deleteDialog(
+        t(
+          'remove_admin_subscription_confirm',
+          'Remove this admin-granted subscription? The account will return to the FREE plan.'
+        ),
+        t('yes_remove', 'Yes, remove'),
+        t('remove_subscription_title', 'Remove Subscription?'),
+        t('no_cancel', 'No, cancel')
+      ))
+    ) {
+      return;
+    }
+    await fetch('/billing/remove-subscription', { method: 'POST' });
+    window.location.reload();
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-red-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={remove}
+    >
+      {t('remove_subscription', 'Remove Subscription')}
+    </div>
+  );
+};
+
+const ActivateUser = () => {
+  const fetch = useFetch();
+  const t = useT();
+
+  const handleClick = useCallback(async () => {
+    if (
+      !(await deleteDialog(
+        t(
+          'activate_user_confirm',
+          'This will activate the user account as if they clicked the link in the activation email. Continue?'
+        ),
+        t('yes_activate', 'Yes, activate')
+      ))
+    ) {
+      return;
+    }
+    await fetch('/user/activate-by-admin', {
+      method: 'POST',
+    });
+    window.location.reload();
+  }, []);
+
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-orange-600 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('activate_user', 'Activate User')}
+    </div>
   );
 };
 const colorOptions = [
@@ -1324,6 +1392,36 @@ const ViewStats = () => {
   );
 };
 
+const ViewUsers = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/users';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-emerald-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_users', 'Users')}
+    </div>
+  );
+};
+
+const ViewWaitlist = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/waitlist';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-teal-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_waitlist', 'Waitlist')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1589,6 +1687,10 @@ export const Impersonate = () => {
                   </div>
                 </div>
                 {user?.tier?.current === 'FREE' && <Subscription />}
+                {user?.adminGrantedSubscription && <RemoveSubscription />}
+                {user?.providerName === 'LOCAL' && !user?.activated && (
+                  <ActivateUser />
+                )}
                 {user?.tier?.team_members && <AddTeamMember />}
                 {billingEnabled && <ManageBilling />}
                 {billingEnabled && <GrantCredits />}
@@ -1610,6 +1712,8 @@ export const Impersonate = () => {
                 </div>
                 <ImportDebugPost />
                 <AddAnnouncement />
+                <ViewUsers />
+                <ViewWaitlist />
                 <ViewErrors />
                 <ViewStats />
               </div>

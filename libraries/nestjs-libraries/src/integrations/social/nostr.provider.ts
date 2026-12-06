@@ -169,6 +169,12 @@ export class NostrProvider extends SocialAbstract implements SocialProvider {
       : post.message;
   }
 
+  private buildImetaTags(media?: PostDetails['media']): string[][] {
+    return (media || [])
+      .filter((m) => Boolean(m?.path && m?.alt?.trim()))
+      .map((m) => ['imeta', `url ${m.path}`, `alt ${m.alt!.trim()}`]);
+  }
+
   async post(
     id: string,
     accessToken: string,
@@ -181,7 +187,7 @@ export class NostrProvider extends SocialAbstract implements SocialProvider {
       {
         kind: 1, // Text note
         content: this.buildContent(firstPost),
-        tags: [],
+        tags: this.buildImetaTags(firstPost.media),
         created_at: Math.floor(Date.now() / 1000),
       },
       this.secretKey(password)
@@ -218,6 +224,7 @@ export class NostrProvider extends SocialAbstract implements SocialProvider {
         tags: [
           ['e', replyToId, '', 'reply'],
           ['p', id],
+          ...this.buildImetaTags(commentPost.media),
         ],
         created_at: Math.floor(Date.now() / 1000),
       },

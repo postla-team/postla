@@ -48,6 +48,8 @@ import Paragraph from '@tiptap/extension-paragraph';
 import HardBreak from '@tiptap/extension-hard-break';
 import Underline from '@tiptap/extension-underline';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 import { History } from '@tiptap/extension-history';
 import { BulletList, ListItem } from '@tiptap/extension-list';
 import { Bullets } from '@gitroom/frontend/components/new-launch/bullets.component';
@@ -352,8 +354,17 @@ export const EditorWrapper: FC<{
     }
   }, [addRemoveInternal, current, t]);
 
+  const user = useUser();
+  const canAutoFirstComment = user?.tier?.auto_first_comment !== false;
+
   const addValue = useCallback(
     (index: number) => () => {
+      if (!canAutoFirstComment) {
+        openEarlyAccessModal({
+          trigger_source: 'pro_feature_auto_first_comment',
+        });
+        return;
+      }
       setTimeout(() => {
         // scroll the the bottom
         document.querySelector('#social-content').scrollTo({
@@ -384,7 +395,7 @@ export const EditorWrapper: FC<{
         },
       ]);
     },
-    [current, global, internal]
+    [current, global, internal, canAutoFirstComment]
   );
 
   const deletePost = useCallback(
@@ -422,6 +433,7 @@ export const EditorWrapper: FC<{
             num={index}
             onClick={addValue(index)}
             postComment={postComment}
+            locked={!canAutoFirstComment}
           />
         )}
       </div>

@@ -97,6 +97,20 @@ export const startMcp = async (app: INestApplication) => {
   const claudeTools = withoutClaudeHidden(tools);
 
   const backendUrl = process.env.NEXT_PUBLIC_OVERRIDE_BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL;
+  const normalizedBackendUrl = (backendUrl || '').replace(/\/+$/, '');
+  let backendPathPrefix = '';
+  try {
+    backendPathPrefix = new URL(normalizedBackendUrl).pathname.replace(/\/+$/, '');
+  } catch {}
+  const normalizeWellKnownPath = (reqPath: string) => {
+    const trimmed = reqPath.replace(/\/+$/, '') || '/';
+    if (!backendPathPrefix) return trimmed;
+    if (trimmed === backendPathPrefix) return '/';
+    if (trimmed.startsWith(`${backendPathPrefix}/`)) {
+      return trimmed.slice(backendPathPrefix.length) || '/';
+    }
+    return trimmed;
+  };
   // this runs before the backend listens: a bucket url that doesn't parse only
   // costs the widget its thumbnails, never the boot
   let storageOrigin: string | undefined;
@@ -140,7 +154,7 @@ export const startMcp = async (app: INestApplication) => {
   };
 
   const serverConfig = {
-    name: 'Postiz MCP',
+    name: 'Postla MCP',
     version: '1.0.0',
     tools,
     agents: { postiz: agent },
@@ -153,7 +167,7 @@ export const startMcp = async (app: INestApplication) => {
   // exposed as an annotation-less catch-all ask_postiz tool, which the
   // ChatGPT and Claude directory reviews reject
   const oauthServer = new MCPServer({
-    name: 'Postiz MCP',
+    name: 'Postla MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools,
@@ -164,7 +178,7 @@ export const startMcp = async (app: INestApplication) => {
   const { [CLIPPING_WIDGET_URI]: hiddenWidget, ...claudeAppResources } = appResources as Record<string, (typeof appResources)[typeof UPLOAD_WIDGET_URI]>;
 
   const claudeOauthServer = new MCPServer({
-    name: 'Postiz MCP',
+    name: 'Postla MCP',
     version: '1.0.0',
     protocolVersion: '2026-07-28',
     tools: claudeTools,
@@ -178,13 +192,13 @@ export const startMcp = async (app: INestApplication) => {
   if (selfHostedRelayEnabled()) {
     const selfHostedTools = mcpRelayService.tools(agentTools);
     selfHostedServer = new MCPServer({
-      name: 'Postiz MCP',
+      name: 'Postla MCP',
       version: '1.0.0',
       protocolVersion: '2026-07-28',
       tools: selfHostedTools,
     });
     claudeSelfHostedServer = new MCPServer({
-      name: 'Postiz MCP',
+      name: 'Postla MCP',
       version: '1.0.0',
       protocolVersion: '2026-07-28',
       tools: withoutClaudeHidden(selfHostedTools),
@@ -204,12 +218,12 @@ export const startMcp = async (app: INestApplication) => {
   // grant, so the root is answered only when that client is configured
   const authorizationServers: Record<string, { issuer: string; registration: boolean; refresh: boolean }> = {
     '/mcp-oauth-chatgpt': {
-      issuer: new URL('/mcp-oauth-chatgpt', process.env.NEXT_PUBLIC_BACKEND_URL!).toString(),
+      issuer: `${normalizedBackendUrl}/mcp-oauth-chatgpt`,
       registration: false,
       refresh: false,
     },
     '/mcp-oauth-dynamic': {
-      issuer: new URL('/mcp-oauth-dynamic', process.env.NEXT_PUBLIC_BACKEND_URL!).toString(),
+      issuer: `${normalizedBackendUrl}/mcp-oauth-dynamic`,
       registration: true,
       refresh: false,
     },
@@ -251,7 +265,7 @@ export const startMcp = async (app: INestApplication) => {
   const createResourceMiddleware = (mcpPath: string, authorizationServer: string) =>
     createOAuthMiddleware({
       oauth: {
-        resource: new URL(mcpPath, process.env.NEXT_PUBLIC_BACKEND_URL!).toString(),
+        resource: `${normalizedBackendUrl}${mcpPath}`,
         authorizationServers: [authorizationServers[authorizationServer].issuer],
         scopesSupported: oauthScopes,
         validateToken: async (token: string) => {
@@ -312,7 +326,7 @@ export const startMcp = async (app: INestApplication) => {
     // Only the paths in oauthResources are OAuth-protected.
     // Answering discovery on any other path (including the root, which clients
     // fall back to) makes them demand OAuth for /mcp/:id too
-    const resource = oauthResources[req.path];
+    const resource = oauthResources[normalizeWellKnownPath(req.path)];
     if (!resource) {
       next();
       return;
@@ -323,7 +337,7 @@ export const startMcp = async (app: INestApplication) => {
   });
 
   app.use('/.well-known/oauth-authorization-server', async (req: Request, res: Response, next: () => void) => {
-    const server = authorizationServers[req.path];
+    const server = authorizationServers[normalizeWellKnownPath(req.path)];
     if (!server) {
       next();
       return;
@@ -343,9 +357,10 @@ export const startMcp = async (app: INestApplication) => {
   });
 
   app.use('/.well-known/openid-configuration', async (req: Request, res: Response, next: () => void) => {
-    const server = authorizationServers[req.path];
+    const normalizedPath = normalizeWellKnownPath(req.path);
+    const server = authorizationServers[normalizedPath];
     // the root issuer is HubSpot's, which never gets email claims
-    if (!server || !enableOidcEmailClaims || req.path === '/') {
+    if (!server || !enableOidcEmailClaims || normalizedPath === '/') {
       next();
       return;
     }
@@ -371,6 +386,20 @@ export const startMcp = async (app: INestApplication) => {
     // Skip if this is the /mcp/:id route
     if (req.path !== '/' && req.path !== '') {
       next();
+      return;
+    }
+
+    if (
+      (req.method === 'GET' &&
+        req.headers['mcp-method'] !== 'subscriptions/listen') ||
+      req.method === 'DELETE'
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', '*');
+      res.setHeader('Access-Control-Allow-Headers', '*');
+      res.setHeader('Access-Control-Expose-Headers', '*');
+      res.setHeader('Allow', 'POST, OPTIONS');
+      res.sendStatus(405);
       return;
     }
 
@@ -424,6 +453,16 @@ export const startMcp = async (app: INestApplication) => {
       return;
     }
 
+    if (
+      (req.method === 'GET' &&
+        req.headers['mcp-method'] !== 'subscriptions/listen') ||
+      req.method === 'DELETE'
+    ) {
+      res.setHeader('Allow', 'POST, OPTIONS');
+      res.sendStatus(405);
+      return;
+    }
+
     const token = req.headers.authorization?.replace('Bearer ', '');
     if (!token) {
       res.status(401).send('Missing Authorization header');
@@ -465,6 +504,16 @@ export const startMcp = async (app: INestApplication) => {
 
     if (req.method === 'OPTIONS') {
       res.sendStatus(200);
+      return;
+    }
+
+    if (
+      (req.method === 'GET' &&
+        req.headers['mcp-method'] !== 'subscriptions/listen') ||
+      req.method === 'DELETE'
+    ) {
+      res.setHeader('Allow', 'POST, OPTIONS');
+      res.sendStatus(405);
       return;
     }
 

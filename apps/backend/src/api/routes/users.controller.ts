@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { sign } from 'jsonwebtoken';
-import { Organization, User } from '@prisma/client';
+import { Organization, Provider, User } from '@prisma/client';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
@@ -23,6 +23,7 @@ import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.man
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { ApiTags } from '@nestjs/swagger';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { CreateOrganizationDto } from '@gitroom/nestjs-libraries/dtos/organizations/create.organization.dto';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
@@ -31,6 +32,10 @@ import { RealIP } from 'nestjs-real-ip';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { ByokAiService } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
+import dayjs from 'dayjs';
 import {
   AuthorizationActions,
   Sections,
@@ -45,7 +50,9 @@ export class UsersController {
     private _authService: AuthService,
     private _orgService: OrganizationService,
     private _userService: UsersService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _postsService: PostsService,
+    private _byokAiService: ByokAiService
   ) {}
 
   @Get('/chatbase-token')
@@ -89,23 +96,57 @@ export class UsersController {
       throw new HttpForbiddenException();
     }
 
+    const enforceLimits = isPlanLimitsEnforced();
+    let monthlyPostsUsed = 0;
+    try {
+      const sub = await this._subscriptionService.getSubscription(
+        organization.id
+      );
+      const createdAt = sub?.createdAt || organization.createdAt;
+      const totalMonthPast = Math.abs(dayjs(createdAt).diff(dayjs(), 'month'));
+      const checkFrom = dayjs(createdAt).add(totalMonthPast, 'month');
+      monthlyPostsUsed = await this._postsService.countPostsFromDay(
+        organization.id,
+        checkFrom.toDate()
+      );
+    } catch {
+      monthlyPostsUsed = 0;
+    }
+
+    const hasAiProvider = !!(await this._byokAiService
+      .getResolvedCredentials(organization.id)
+      .catch(() => null));
+
     const impersonate = req.cookies.impersonate || req.headers.impersonate;
     // @ts-ignore
     return {
       ...user,
       orgId: organization.id,
-      totalChannels: !process.env.STRIPE_PUBLISHABLE_KEY
+      monthlyPostsUsed,
+      hasAiProvider,
+      totalChannels: !enforceLimits
         ? 10000
         : // @ts-ignore
           organization?.subscription?.totalChannels || pricing.FREE.channel,
       tier:
         // @ts-ignore
         organization?.subscription?.subscriptionTier ||
-        (!process.env.STRIPE_PUBLISHABLE_KEY ? 'ULTIMATE' : 'FREE'),
+        (!enforceLimits ? 'ULTIMATE' : 'FREE'),
       // @ts-ignore
       role: organization?.users[0]?.role,
       // @ts-ignore
       isLifetime: !!organization?.subscription?.isLifetime,
+      // @ts-ignore
+      adminGrantedSubscription:
+        // @ts-ignore
+        !!organization?.subscription &&
+        // @ts-ignore
+        !organization?.subscription?.isLifetime &&
+        // @ts-ignore
+        (organization?.subscription?.provider === 'admin' ||
+          (!!organization?.paymentId &&
+            !organization.paymentId.startsWith('cus_'))),
+      hasStripeCustomer: !!organization?.paymentId?.startsWith('cus_'),
       admin: !!user.isSuperAdmin,
       impersonate: !!impersonate,
       isTrailing: !process.env.STRIPE_PUBLISHABLE_KEY
@@ -165,6 +206,25 @@ export class UsersController {
     if (process.env.NOT_SECURED) {
       response.header('impersonate', id);
     }
+  }
+
+  @Post('/activate-by-admin')
+  async activateByAdmin(@GetUserFromRequest() user: User) {
+    if (!user.isSuperAdmin) {
+      throw new HttpException('Unauthorized', 400);
+    }
+
+    if (user.providerName !== Provider.LOCAL) {
+      throw new HttpException('User is not a local user', 400);
+    }
+
+    if (user.activated) {
+      throw new HttpException('User is already activated', 400);
+    }
+
+    await this._userService.activateUser(user.id);
+
+    return { activated: true };
   }
 
   @Post('/switch')
@@ -272,7 +332,7 @@ export class UsersController {
     const getOrgFromCookie = this._authService.getOrgFromCookie(org);
 
     if (!getOrgFromCookie) {
-      return response.status(200).json({ id: null });
+      return response.status(200).json({ id: null, expired: true });
     }
 
     const addedOrg = await this._orgService.addUserToOrg(
@@ -297,6 +357,14 @@ export class UsersController {
         users: p.users,
         subscription: p.subscription,
       }));
+  }
+
+  @Post('/organizations')
+  createOrg(
+    @GetUserFromRequest() user: User,
+    @Body() body: CreateOrganizationDto
+  ) {
+    return this._orgService.createOrgForUser(user.id, body);
   }
 
   @Post('/change-org')

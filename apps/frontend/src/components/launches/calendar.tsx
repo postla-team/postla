@@ -56,6 +56,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import i18next from 'i18next';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
+import { RepeatIcon } from '@gitroom/frontend/components/ui/icons';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
@@ -66,6 +67,7 @@ import {
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -199,18 +201,34 @@ export const usePostActions = (
         mutate();
         return;
       }
-      const date = !isDuplicate
-        ? null
-        : (
-            await (
-              await fetch(
-                `/posts/find-slot${
-                  data.integration ? `/${data.integration}` : ''
-                }`
-              )
-            ).json()
-          ).date;
-      const publishDate = fromUtc(date || data.posts[0].publishDate);
+      if (
+        !isDuplicate &&
+        data?.integration &&
+        !integrations.some((integration) => integration.id === data.integration)
+      ) {
+        toaster.show(
+          t(
+            'post_channel_no_longer_available',
+            'This post belongs to a channel that is no longer available and cannot be edited.'
+          ),
+          'warning'
+        );
+        return;
+      }
+      const originalDate = data.posts[0]?.publishDate;
+      const date =
+        !isDuplicate || originalDate
+          ? null
+          : (
+              await (
+                await fetch(
+                  `/posts/find-slot${
+                    data.integration ? `/${data.integration}` : ''
+                  }`
+                )
+              ).json()
+            ).date;
+      const publishDate = fromUtc(originalDate || date);
       const modalContent = (
         <AddEditModal
           {...(isDuplicate
@@ -810,6 +828,7 @@ export const CalendarColumn: FC<{
   } = useCalendar();
   const modal = useModals();
   const fetch = useFetch();
+  const toaster = useToaster();
 
   // Use shared post actions hook
   const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
@@ -849,10 +868,21 @@ export const CalendarColumn: FC<{
     [getDate, currentHour]
   );
 
+  const maxScheduleDays = user?.tier?.max_schedule_days;
+
   const [{ canDrop }, drop] = useDrop(() => ({
     accept: 'post',
     drop: async (item: any) => {
       if (isBeforeNow) return;
+      if (
+        maxScheduleDays &&
+        getDate
+          .startOf('day')
+          .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
+      ) {
+        openEarlyAccessModal({ trigger_source: 'post_limit' });
+        return;
+      }
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
@@ -928,13 +958,26 @@ export const CalendarColumn: FC<{
       if (!item.interval) {
         changeDate(item.id, getDate);
       }
-      const { status } = await fetch(`/posts/${item.id}/date`, {
+      const response = await fetch(`/posts/${item.id}/date`, {
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
           action,
         }),
       });
+      const { status } = response;
+      if (status === 400) {
+        if (!item.interval && post) {
+          changeDate(item.id, dayjs.utc(post.publishDate));
+        }
+        const errBody = await response.json().catch(() => ({}));
+        toaster.show(
+          errBody.message ||
+            t('could_not_reschedule_post', 'Could not reschedule the post'),
+          'warning'
+        );
+        return;
+      }
       if (status !== 500) {
         if (item.interval || action === 'schedule') {
           reloadCalendarView();
@@ -946,9 +989,19 @@ export const CalendarColumn: FC<{
     collect: (monitor) => ({
       canDrop: isBeforeNow ? false : !!monitor.canDrop() && !!monitor.isOver(),
     }),
-  }), [posts, isBeforeNow]);
+  }), [posts, isBeforeNow, maxScheduleDays]);
 
   const addModal = useCallback(async () => {
+    if (
+      maxScheduleDays &&
+      getDate
+        .startOf('day')
+        .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
+    ) {
+      openEarlyAccessModal({ trigger_source: 'post_limit' });
+      return;
+    }
+
     const set: any = !sets.length
       ? undefined
       : await new Promise((resolve) => {
@@ -1020,9 +1073,9 @@ export const CalendarColumn: FC<{
       ),
       size: '80%',
     });
-  }, [integrations, getDate, sets, signature]);
+  }, [integrations, getDate, sets, signature, maxScheduleDays]);
 
-  const addProvider = useAddProvider();
+  const addProvider = useAddProvider(undefined, false, integrations.length);
   return (
     <div
       className={clsx(
@@ -1229,6 +1282,7 @@ export const CalendarItem: FC<{
   showTime?: boolean;
   post: Post & {
     integration: Integration;
+    projected?: boolean;
     tags: {
       tag: Tags;
     }[];
@@ -1317,6 +1371,21 @@ export const CalendarItem: FC<{
             creationMethod={post.creationMethod}
             ringColor="var(--new-bgColor)"
           />
+        </div>
+      )}
+      {post.projected && (
+        <div
+          className={clsx(
+            'absolute -top-[6px] -end-[6px] z-20 w-[18px] h-[18px] rounded-full bg-btnPrimary flex items-center justify-center text-white',
+            display === 'month' && 'mobile:hidden'
+          )}
+          data-tooltip-id="tooltip"
+          data-tooltip-content={t(
+            'recurrence_projection',
+            'Recurrence: a future occurrence of this recurring post'
+          )}
+        >
+          <RepeatIcon size={11} className="text-white" />
         </div>
       )}
       <div

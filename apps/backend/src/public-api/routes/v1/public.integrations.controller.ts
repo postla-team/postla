@@ -95,11 +95,17 @@ export class PublicIntegrationsController {
       return this._mediaService.saveUploadedFile(
         org.id,
         file.filename,
-        file.path
+        file.path,
+        file.originalname
       );
     }
 
-    return this._mediaService.saveFile(org.id, file.filename, file.path);
+    return this._mediaService.saveFile(
+      org.id,
+      file.filename,
+      file.path,
+      file.originalname
+    );
   }
 
   @Post('/upload-from-url')
@@ -138,7 +144,11 @@ export class PublicIntegrationsController {
     @Query() query: GetPostsDto
   ) {
     Sentry.metrics.count('public_api-request', 1);
-    const posts = await this._postsService.getPosts(org.id, query);
+    const posts = await this._postsService.getPosts(
+      org.id,
+      query,
+      query.includeAttachments
+    );
     return {
       posts,
       // comments,
@@ -240,6 +250,9 @@ export class PublicIntegrationsController {
   ) {
     Sentry.metrics.count('public_api-request', 1);
     const getPostById = await this._postsService.getPost(org.id, id);
+    if (!getPostById?.group) {
+      throw new HttpException({ msg: 'Post not found' }, 404);
+    }
     return this._postsService.deletePost(org.id, getPostById.group);
   }
 
@@ -335,6 +348,11 @@ export class PublicIntegrationsController {
         picture: integration.picture,
         disabled: integration.disabled,
         profile: integration.profile,
+        refreshNeeded: integration.refreshNeeded,
+        inBetweenSteps: integration.inBetweenSteps,
+        tokenExpiration: integration.tokenExpiration
+          ? integration.tokenExpiration.toISOString()
+          : null,
         customer: integration.customer
           ? {
               id: integration.customer.id,

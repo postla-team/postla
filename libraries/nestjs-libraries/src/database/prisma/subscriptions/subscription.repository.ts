@@ -121,6 +121,17 @@ export class SubscriptionRepository {
     });
   }
 
+  clearCustomerId(organizationId: string) {
+    return this._organization.model.organization.update({
+      where: {
+        id: organizationId,
+      },
+      data: {
+        paymentId: null,
+      },
+    });
+  }
+
   updateCancelAt(organizationId: string, cancelAt: number | null) {
     return this._subscription.model.subscription.updateMany({
       where: {

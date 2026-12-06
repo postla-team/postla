@@ -13,6 +13,7 @@ interface MenuItemInterface {
   role?: string[];
   hide?: boolean;
   requireBilling?: boolean;
+  hideWhenBilling?: boolean;
   onClick?: () => void;
 }
 
@@ -210,6 +211,29 @@ export const useMenuItem = () => {
       requireBilling: true,
     },
     {
+      name: t('pricing_nav', 'Pricing'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M12 2L14.85 8.55L22 9.27L16.5 14.14L18.18 21.02L12 17.27L5.82 21.02L7.5 14.14L2 9.27L9.15 8.55L12 2Z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/pricing',
+      role: ['ADMIN', 'SUPERADMIN', 'USER'],
+      hideWhenBilling: true,
+    },
+    {
       name: t('settings', 'Settings'),
       icon: (
         <svg
@@ -279,14 +303,15 @@ export const TopMenu: FC = () => {
         {
           // @ts-ignore
           user?.orgId &&
-            // @ts-ignore
-            (user.tier !== 'FREE' || !isGeneral || !billingEnabled) &&
             firstMenu
               .filter((f) => {
                 if (f.hide) {
                   return false;
                 }
                 if (f.requireBilling && !billingEnabled) {
+                  return false;
+                }
+                if (f.hideWhenBilling && billingEnabled) {
                   return false;
                 }
                 if (f.name === 'Billing' && user?.isLifetime) {
@@ -315,6 +340,9 @@ export const TopMenu: FC = () => {
               return false;
             }
             if (f.requireBilling && !billingEnabled) {
+              return false;
+            }
+            if (f.hideWhenBilling && billingEnabled) {
               return false;
             }
             if (f.name === 'Billing' && user?.isLifetime) {

@@ -10,6 +10,10 @@ export class VideoStatusTool implements AgentToolInterface {
   constructor(private _mediaService: MediaService) {}
   name = 'videoStatusTool';
 
+  available() {
+    return process.env.ENABLE_AI_MEDIA_GENERATION === 'true';
+  }
+
   run() {
     return createTool({
       id: 'videoStatusTool',

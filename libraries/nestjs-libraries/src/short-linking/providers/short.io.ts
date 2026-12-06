@@ -2,13 +2,13 @@ import { ShortLinking } from '@gitroom/nestjs-libraries/short-linking/short-link
 
 const options = {
   headers: {
-    Authorization: `Bearer ${process.env.SHORT_IO_SECRET_KEY}`,
+    Authorization: `${process.env.SHORT_IO_SECRET_KEY}`,
     'Content-Type': 'application/json',
   },
 };
 
 export class ShortIo implements ShortLinking {
-  shortLinkDomain = 'short.io';
+  shortLinkDomain = process.env.SHORT_IO_DOMAIN || 'short.io';
 
   async linksStatistics(links: string[]) {
     return Promise.all(
@@ -38,10 +38,8 @@ export class ShortIo implements ShortLinking {
       ...options,
       method: 'POST',
       body: JSON.stringify({
-        url: link,
-        tenantId: id,
-        domain: this.shortLinkDomain,
         originalURL: link,
+        domain: this.shortLinkDomain,
       }),
     }).then((res) => res.json());
 
@@ -74,7 +72,7 @@ export class ShortIo implements ShortLinking {
     ).json();
 
     const mapLinks = response.links.map(async (link: any) => {
-      const linkStatisticsUrl = `https://statistics.short.io/statistics/link/${response.id}?period=last30&tz=UTC`;
+      const linkStatisticsUrl = `https://statistics.short.io/statistics/link/${link.id}?period=last30&tz=UTC`;
 
       const statResponse = await fetch(linkStatisticsUrl, options).then((res) =>
         res.json()

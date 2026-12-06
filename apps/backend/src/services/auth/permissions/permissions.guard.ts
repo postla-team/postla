@@ -10,7 +10,7 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { Organization } from '@prisma/client';
 import { Request } from 'express';
-import { SubscriptionException } from './permission.exception.class';
+import { Sections, SubscriptionException } from './permission.exception.class';
 
 @Injectable()
 export class PoliciesGuard implements CanActivate {
@@ -40,6 +40,21 @@ export class PoliciesGuard implements CanActivate {
       return true;
     }
 
+    // Skip monthly post quota check when saving drafts or updating existing posts
+    const filteredPolicies = policyHandlers.filter((handler) => {
+      if (
+        handler[1] === Sections.POSTS_PER_MONTH &&
+        (request.body?.type === 'draft' || request.body?.type === 'update')
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (!filteredPolicies.length) {
+      return true;
+    }
+
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-expect-error
     const { org }: { org: Organization } = request;
@@ -47,9 +62,9 @@ export class PoliciesGuard implements CanActivate {
     const refreshChannelId = typeof request.query?.refresh === 'string' ? request.query.refresh : undefined;
 
     // @ts-ignore
-    const ability = await this._authorizationService.check(org.id, org.createdAt, org.users[0].role, policyHandlers, refreshChannelId);
+    const ability = await this._authorizationService.check(org.id, org.createdAt, org.users[0].role, filteredPolicies, refreshChannelId);
 
-    const item = policyHandlers.find(
+    const item = filteredPolicies.find(
       (handler) => !this.execPolicyHandler(handler, ability)
     );
 

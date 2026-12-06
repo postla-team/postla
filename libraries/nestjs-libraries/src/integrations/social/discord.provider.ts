@@ -158,7 +158,9 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
           }),
           attachments: media?.map((p, index) => ({
             id: index,
-            description: `Picture ${index}`,
+            ...(p.alt?.trim()
+              ? { description: p.alt.trim().slice(0, 1024) }
+              : {}),
             filename: p.path.split('/').pop(),
           })),
         })

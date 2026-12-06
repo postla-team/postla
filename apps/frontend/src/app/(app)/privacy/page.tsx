@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
       active="privacy"
       title="Privacy Policy"
       subtitle="How Postla collects, uses, protects, and deletes personal information and connected social media API data."
-      lastUpdated="December 4, 2026"
+      lastUpdated="December 6, 2026"
     >
       <LegalSection title="1. Overview & Data Controller">
         <p>
@@ -81,10 +81,11 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="4. Google & YouTube API Services Disclosure">
         <p>
-          Postla uses Google OAuth 2.0 and the YouTube Data &amp; Analytics APIs
-          when you connect a YouTube channel. Postla&apos;s use and transfer to
-          any other app of information received from Google APIs will adhere to
-          the{' '}
+          Postla uses Google OAuth 2.0 and{' '}
+          <strong>YouTube API Services</strong> (YouTube Data API v3 and YouTube
+          Analytics API) when you sign in with Google or connect a YouTube
+          channel. Postla&apos;s use and transfer to any other app of
+          information received from Google APIs will adhere to the{' '}
           <a
             href="https://developers.google.com/terms/api-services-user-data-policy"
             target="_blank"
@@ -96,10 +97,42 @@ export default function PrivacyPolicyPage() {
           , including the Limited Use requirements.
         </p>
         <p>
-          Specifically, Google user data is used only to upload and manage
-          videos you explicitly schedule and to display your YouTube channel
-          analytics inside Postla. It is not used for advertising, data
-          brokering, or training third-party AI models. Please also review the{' '}
+          Specifically, when you authorize Google / YouTube, Postla accesses the
+          following scopes strictly to deliver the features you initiate:
+        </p>
+        <ul className="list-disc pl-[20px] flex flex-col gap-[6px]">
+          <li>
+            <code>userinfo.profile</code>, <code>userinfo.email</code>, and{' '}
+            <code>youtube.readonly</code>: Identify your Google account and
+            display your connected YouTube channel name, avatar, and channel
+            metadata inside Postla.
+          </li>
+          <li>
+            <code>youtube.upload</code>, <code>youtube</code>, and{' '}
+            <code>youtube.force-ssl</code>: Upload and schedule videos you
+            submit, update video metadata (title, description, tags, thumbnails,
+            and privacy status), and post or manage comments at your direction.
+          </li>
+          <li>
+            <code>yt-analytics.readonly</code>: Retrieve read-only YouTube
+            channel and video analytics metrics to display inside your Postla
+            Analytics dashboard.
+          </li>
+        </ul>
+        <p>
+          Google and YouTube user data is never sold, never shared with third
+          parties, never used for advertising or data brokering, and never used
+          to train third-party AI models. By connecting a YouTube channel, you
+          also agree to the{' '}
+          <a
+            href="https://www.youtube.com/t/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#5EEAD4] underline hover:text-[#99F6E4]"
+          >
+            YouTube Terms of Service
+          </a>{' '}
+          and the{' '}
           <a
             href="https://policies.google.com/privacy"
             target="_blank"
@@ -108,8 +141,8 @@ export default function PrivacyPolicyPage() {
           >
             Google Privacy Policy
           </a>
-          . You can revoke Postla&apos;s access to your Google account at any
-          time via{' '}
+          . You can disconnect your channel inside Postla or revoke Postla&apos;s
+          access to your Google account at any time via{' '}
           <a
             href="https://myaccount.google.com/permissions"
             target="_blank"

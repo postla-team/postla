@@ -79,9 +79,7 @@ export class TwitchProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
-    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/twitch${
-      params.refresh ? `?refresh=${params.refresh}` : ''
-    }`;
+    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/twitch`;
 
     const tokenResponse = await this.fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',
@@ -142,7 +140,7 @@ export class TwitchProvider extends SocialAbstract implements SocialProvider {
     message: string,
     color: string = 'primary'
   ): Promise<{ success: boolean }> {
-    await fetch(
+    await this.fetch(
       `https://api.twitch.tv/helix/chat/announcements?broadcaster_id=${broadcasterId}&moderator_id=${broadcasterId}`,
       {
         method: 'POST',

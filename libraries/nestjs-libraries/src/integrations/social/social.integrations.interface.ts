@@ -120,7 +120,11 @@ export interface ISocialMediaIntegration {
     id: string,
     accessToken: string,
     postDetails: PostDetails[],
-    integration: Integration
+    integration: Integration,
+    // Called the moment the platform confirms a publish, so the caller can
+    // persist the remote id before any later step can fail — a retry after
+    // a post-publish failure must not publish a duplicate.
+    progress?: (response: PostResponse) => Promise<unknown> | unknown
   ): Promise<PostResponse[]>; // Schedules a new post
 
   postPending?(
@@ -198,6 +202,15 @@ export interface SocialProvider
     ISocialMediaIntegration {
   identifier: string;
   refreshWait?: boolean;
+  handleErrors?(
+    body: string,
+    status: number
+  ):
+    | {
+        type: 'refresh-token' | 'bad-body' | 'retry' | 'disconnect';
+        value: string;
+      }
+    | undefined;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats
   // finalizePost itself. Without it the workflow refreshes and goes back to
@@ -215,7 +228,11 @@ export interface SocialProvider
   noRefreshBeforeCall?: boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;
-  maxLength: (additionalSettings?: any, settings?: any) => number;
+  maxLength: (
+    additionalSettings?: any,
+    settings?: any,
+    hasMedia?: boolean
+  ) => number;
   checkValidity(
     posts: Array<{ path: string; thumbnail?: string; alt?: string }[]>,
     settings: any,

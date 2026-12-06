@@ -72,6 +72,13 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    if (status === 502 || status === 503 || status === 504) {
+      return {
+        type: 'retry',
+        value: `Mastodon server temporarily unavailable (HTTP ${status}). Please try again.`,
+      };
+    }
+
     return undefined;
   }
 

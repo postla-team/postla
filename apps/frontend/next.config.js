@@ -6,6 +6,7 @@ const nextConfig = {
   experimental: {
     proxyTimeout: 90_000,
   },
+  allowedDevOrigins: ['*.trycloudflare.com'],
   // Document-Policy header for browser profiling
   async headers() {
     return [

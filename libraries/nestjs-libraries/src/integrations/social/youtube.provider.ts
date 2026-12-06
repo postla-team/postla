@@ -78,7 +78,6 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     'https://www.googleapis.com/auth/youtube.force-ssl',
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/youtube.upload',
-    'https://www.googleapis.com/auth/youtubepartner',
     'https://www.googleapis.com/auth/yt-analytics.readonly',
   ];
 
@@ -478,6 +477,11 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   // Resolves the total byte size of the media without loading it into memory:
   // a HEAD request for remote URLs, statSync for local files.
   private async youtubeMediaSize(path: string): Promise<number> {
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath) {
+      return statSync(localPath).size;
+    }
+
     if (path.indexOf('http') === 0) {
       // the media path is user-influenced, keep the SSRF-safe dispatcher that
       // this.fetch applies to every other outbound request. identity encoding
@@ -508,6 +512,11 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   // never hold the whole file in memory: a ranged GET for remote URLs, a ranged
   // read stream for local files.
   private async youtubeChunkStream(path: string, start: number, end: number) {
+    const localPath = this.resolveLocalUploadPath(path);
+    if (localPath) {
+      return createReadStream(localPath, { start, end });
+    }
+
     if (path.indexOf('http') === 0) {
       // identity encoding so the store keeps content-length and can answer
       // with the requested range: a transformed (compressed) response loses
@@ -929,20 +938,39 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       const youtubeClient = youtube(client);
 
       try {
-        await this.runInConcurrent(async () =>
-          youtubeClient.thumbnails.set({
-            videoId,
-            media: {
-              body: (
+        await this.runInConcurrent(async () => {
+          const localThumbnailPath = this.resolveLocalUploadPath(
+            pendingData.thumbnail
+          );
+          const thumbnailBody = localThumbnailPath
+            ? createReadStream(localThumbnailPath)
+            : (
                 await this.getSsrfSafeAxios()({
                   url: pendingData.thumbnail,
                   method: 'GET',
                   responseType: 'stream',
                 })
-              ).data,
-            },
-          })
-        );
+              ).data;
+          try {
+            return await youtubeClient.thumbnails.set({
+              videoId,
+              media: {
+                body: thumbnailBody,
+              },
+            });
+          } catch (err: any) {
+            const data = err?.response?.data;
+            console.error(
+              'YouTube thumbnail set failed:',
+              videoId,
+              err?.response?.status,
+              typeof data?.pipe === 'function'
+                ? err?.message
+                : JSON.stringify(data || err?.message || {})
+            );
+            throw err;
+          }
+        });
       } catch (err) {
         // the video is already live: a rejected thumbnail must not lose its id
         // and URL (a token problem is left to the refresh + retry path, the

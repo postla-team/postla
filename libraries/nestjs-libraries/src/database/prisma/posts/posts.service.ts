@@ -34,6 +34,8 @@ import {
   minifyPosts,
 } from '@gitroom/helpers/utils/posts.list.minify';
 import { getSsrfSafeAxios } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { resolveLocalUploadPath } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { readFileSync } from 'fs';
 import sharp from 'sharp';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { Readable } from 'stream';
@@ -92,6 +94,10 @@ export class PostsService {
 
   updatePost(id: string, postId: string, releaseURL: string) {
     return this._postRepository.updatePost(id, postId, releaseURL);
+  }
+
+  getPostReleaseId(id: string) {
+    return this._postRepository.getPostReleaseId(id);
   }
 
   updateResolvedRelease(
@@ -184,6 +190,12 @@ export class PostsService {
 
   async updateReleaseId(orgId: string, postId: string, releaseId: string) {
     const post = await this._postRepository.getPostById(postId, orgId);
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+    if (post.releaseId !== 'missing') {
+      throw new BadRequestException('Post already has a release id');
+    }
 
     // the URL is a bonus: connecting must not fail when it cannot be fetched
     let releaseURL: string | undefined;
@@ -525,6 +537,12 @@ export class PostsService {
             );
           }
 
+          if (integration.disabled) {
+            throw new BadRequestException(
+              `Integration with id ${post.integration.id} is disabled`
+            );
+          }
+
           return {
             type: replaceDraft ? 'schedule' : body?.type,
             ...post,
@@ -581,8 +599,35 @@ export class PostsService {
     ];
   }
 
-  async getPosts(orgId: string, query: GetPostsDto) {
-    return this._postRepository.getPosts(orgId, query);
+  async getPosts(
+    orgId: string,
+    query: GetPostsDto,
+    includeAttachments = false
+  ) {
+    const posts = await this._postRepository.getPosts(
+      orgId,
+      query,
+      includeAttachments
+    );
+
+    if (!includeAttachments) {
+      return posts;
+    }
+
+    return posts.map(({ image, ...post }) => {
+      let attachments: any[] = [];
+      try {
+        attachments = JSON.parse(image || '[]');
+      } catch (err) {}
+      return {
+        ...post,
+        attachments: attachments.map((a: any) => ({
+          id: a.id,
+          path: a.path,
+          thumbnail: a.thumbnail || null,
+        })),
+      };
+    });
   }
 
   async getPostsMinified(orgId: string, query: GetPostsDto) {
@@ -656,11 +701,16 @@ export class PostsService {
               imageUpdateNeeded = true;
               // the media url is user-influenced, so it goes through the same
               // SSRF-safe client as the providers' media reads
-              const response = await getSsrfSafeAxios().get(m.url, {
-                responseType: 'arraybuffer',
-              });
-
-              const imageBuffer = Buffer.from(response.data);
+              const localPath = resolveLocalUploadPath(m.url);
+              const imageBuffer = localPath
+                ? readFileSync(localPath)
+                : Buffer.from(
+                    (
+                      await getSsrfSafeAxios().get(m.url, {
+                        responseType: 'arraybuffer',
+                      })
+                    ).data
+                  );
 
               // Use sharp to get the metadata of the image
               const buffer = await sharp(imageBuffer)
@@ -847,13 +897,13 @@ export class PostsService {
           ),
         }))
       ),
-      integrationPicture: posts[0]?.integration?.picture,
-      integration: posts[0].integrationId,
+      integrationPicture: posts?.[0]?.integration?.picture,
+      integration: posts?.[0]?.integrationId,
       // the editor keeps the automation with the channel's settings, it is
       // taken out of them again when the post is saved
       settings: {
-        ...JSON.parse(posts[0].settings || '{}'),
-        ...(posts[0].automationId
+        ...JSON.parse(posts?.[0]?.settings || '{}'),
+        ...(posts?.[0]?.automationId
           ? { automationId: posts[0].automationId }
           : {}),
       },
@@ -1162,21 +1212,28 @@ export class PostsService {
         }
 
         // Provider-specific media validation (the old client `checkValidity`).
-        let errors: string | true = true;
-        try {
-          errors = await provider.checkValidity(
-            media,
-            settings,
-            additionalSettings
-          );
-        } catch (err: any) {
-          errors = err?.message || 'Invalid media';
+        let errors: string | true = await this.checkMissingAttachments(
+          orgId,
+          media.flat().map((m) => m.path)
+        );
+        if (errors === true) {
+          try {
+            errors = await provider.checkValidity(
+              media,
+              settings,
+              additionalSettings
+            );
+          } catch (err: any) {
+            errors = err?.message || 'Invalid media';
+          }
         }
 
-        const maximumCharacters = provider.maxLength(
-          additionalSettings,
-          settings
-        );
+        const maxLengthFor = (a: { image?: any[] }) =>
+          provider.maxLength(
+            additionalSettings,
+            settings,
+            (a.image || []).length > 0
+          );
 
         const emptyContent = (post.value || []).some((a) => {
           const strip = stripHtmlValidation('normal', a.content || '', true);
@@ -1184,11 +1241,15 @@ export class PostsService {
           return length === 0 && (a.image || []).length === 0;
         });
 
-        const tooLong = (post.value || []).some((a) => {
+        const tooLongValue = (post.value || []).find((a) => {
           const strip = stripHtmlValidation('normal', a.content || '', true);
           const counted = countLength(integration.providerIdentifier, strip);
-          return counted > (maximumCharacters || 1000000);
+          return counted > (maxLengthFor(a) || 1000000);
         });
+        const tooLong = !!tooLongValue;
+        const maximumCharacters = maxLengthFor(
+          tooLongValue || post.value?.[0] || {}
+        );
 
         return {
           id: integration.id,
@@ -1203,6 +1264,37 @@ export class PostsService {
         };
       })
     );
+  }
+
+  // Attachments on the upload domain must exist in the org's media library:
+  // agents sometimes guess the upload path instead of using the returned one.
+  private async checkMissingAttachments(
+    orgId: string,
+    paths: string[]
+  ): Promise<string | true> {
+    const restrict = process.env.RESTRICT_UPLOAD_DOMAINS;
+    const uploaded = paths.filter(
+      (p) => restrict && p?.indexOf(restrict) > -1
+    );
+    if (!uploaded.length) {
+      return true;
+    }
+
+    const existing = await this._mediaService.getExistingMediaPaths(
+      orgId,
+      uploaded
+    );
+    const missing = uploaded.find(
+      (p) =>
+        !existing.some(
+          (m) => m.path === p || m.name === p.split('?')[0].split('/').pop()
+        )
+    );
+    if (!missing) {
+      return true;
+    }
+
+    return `Attachment ${missing} was not found in your media library. Upload it first (MCP: uploadFromUrlTool / generateImageTool, API: /public/v1/upload) and use the returned path exactly; file names are random and cannot be predicted.`;
   }
 
   /** Returns the first class-validator message (incl. nested children), or ''. */
@@ -1229,6 +1321,13 @@ export class PostsService {
   ): Promise<any[]> {
     const postList = [];
     const batchId = uuidv4();
+    const sharedCallerGroup =
+      !keepGroup &&
+      body.posts.length > 1 &&
+      body.posts.every(
+        (p) => Boolean(p.group) && p.group === body.posts[0].group
+      );
+    const effectiveKeepGroup = keepGroup || sharedCallerGroup;
 
     // an automation of another organization or platform is never attached,
     // and one that was deleted since the editor loaded the post is removed
@@ -1280,17 +1379,27 @@ export class PostsService {
         content: removeLinks ? stripLinks(updateContent[i]) : updateContent[i],
       }));
 
+      const scheduledDate =
+        body.type === 'now'
+          ? dayjs().format('YYYY-MM-DDTHH:mm:00')
+          : post.date || body.date;
+
+      // Grab the current publish time BEFORE the upsert overwrites it, so we
+      // can tell whether an edit actually moved the post's time.
+      const existingRootId = post.value?.[0]?.id;
+      const existingRoot = existingRootId
+        ? await this._postRepository.getPostById(existingRootId, orgId)
+        : null;
+
       const { posts } = await this._postRepository.createOrUpdatePost(
         body.type,
         orgId,
-        body.type === 'now'
-          ? dayjs().format('YYYY-MM-DDTHH:mm:00')
-          : post.date || body.date,
+        scheduledDate,
         post,
         body.tags,
         creationMethod,
         body.inter,
-        keepGroup,
+        effectiveKeepGroup,
         batchId
       );
 
@@ -1311,7 +1420,19 @@ export class PostsService {
         posts.filter((p) => existingIds.includes(p.id))
       );
 
-      if (body.type !== 'update') {
+      const publishTimeUnchanged =
+        body.type === 'schedule' &&
+        !!existingRoot &&
+        !existingRoot.parentPostId &&
+        existingRoot.state === 'QUEUE' &&
+        dayjs(existingRoot.publishDate).isSame(dayjs(scheduledDate), 'minute');
+
+      if (
+        body.type !== 'update' &&
+        body.type !== 'draft' &&
+        posts[0].state !== 'DRAFT' &&
+        !publishTimeUnchanged
+      ) {
         this.startWorkflow(
           post.settings.__type.split('-')[0].toLowerCase(),
           posts[0].id,
@@ -1363,6 +1484,96 @@ export class PostsService {
       { image: attachments },
       creationMethod
     );
+  }
+
+  // Runs the same server-side validation the create routes run, but on a post
+  // that already exists in the database. `strict` is decided by the caller from
+  // the state the post is moving *to*: empty content is always rejected, the
+  // rest only when the post is (about to be) publishable.
+  private async validateExistingPostOrThrow(
+    orgId: string,
+    postId: string,
+    strict: boolean,
+    preloaded?: {
+      ordered: any[];
+      settings: Record<string, any>;
+      value?: Array<{ content: string; image: any[] }>;
+    }
+  ) {
+    const ordered =
+      preloaded?.ordered ||
+      (await this.getPostsRecursively(postId, true, orgId, true));
+
+    const [root] = ordered;
+    if (!root) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const integration = (root as any).integration;
+
+    let settings = preloaded?.settings;
+    if (!settings) {
+      let existingSettings: Record<string, any>;
+      try {
+        existingSettings = JSON.parse(root.settings || '{}');
+      } catch (err) {
+        existingSettings = {};
+      }
+
+      settings = {
+        ...existingSettings,
+        __type: integration.providerIdentifier,
+      };
+    }
+
+    const validationValue =
+      preloaded?.value?.map((p) => ({
+        content: p.content,
+        image: p.image,
+      })) ||
+      ordered.map((p) => {
+        let image = [];
+        try {
+          image = JSON.parse(p.image || '[]');
+        } catch (err) {}
+        return { content: p.content, image };
+      });
+
+    const [validation] = await this.validatePosts(orgId, [
+      {
+        integration: { id: integration.id },
+        settings,
+        value: validationValue,
+      },
+    ]);
+
+    if (validation.emptyContent) {
+      throw new BadRequestException(
+        `${validation.name}: Your post should have at least one character or one image.`
+      );
+    }
+
+    if (!strict) {
+      return;
+    }
+
+    if (!validation.valid) {
+      throw new BadRequestException(
+        `${validation.name}: ${
+          validation.settingsError || 'Please fix your settings'
+        }`
+      );
+    }
+
+    if (validation.errors !== true) {
+      throw new BadRequestException(`${validation.name}: ${validation.errors}`);
+    }
+
+    if (validation.tooLong) {
+      throw new BadRequestException(
+        `${validation.name}: The maximum characters is ${validation.maximumCharacters}`
+      );
+    }
   }
 
   private async updateUnpublishedPost(
@@ -1432,41 +1643,12 @@ export class PostsService {
     });
 
     // Same server-side validation as the dashboard / public create route.
-    const [validation] = await this.validatePosts(orgId, [
-      {
-        integration: { id: integration.id },
-        settings: mergedSettings,
-        value: value.map((p) => ({ content: p.content, image: p.image })),
-      },
-    ]);
-
-    if (validation.emptyContent) {
-      throw new BadRequestException(
-        `${validation.name}: Your post should have at least one character or one image.`
-      );
-    }
-
-    if (root.state !== 'DRAFT') {
-      if (!validation.valid) {
-        throw new BadRequestException(
-          `${validation.name}: ${
-            validation.settingsError || 'Please fix your settings'
-          }`
-        );
-      }
-
-      if (validation.errors !== true) {
-        throw new BadRequestException(
-          `${validation.name}: ${validation.errors}`
-        );
-      }
-
-      if (validation.tooLong) {
-        throw new BadRequestException(
-          `${validation.name}: The maximum characters is ${validation.maximumCharacters}`
-        );
-      }
-    }
+    await this.validateExistingPostOrThrow(
+      orgId,
+      postId,
+      root.state !== 'DRAFT',
+      { ordered, settings: mergedSettings, value }
+    );
 
     const date = dayjs.utc(root.publishDate).format('YYYY-MM-DDTHH:mm:ss');
 
@@ -1520,12 +1702,25 @@ export class PostsService {
     id: string,
     status: 'draft' | 'schedule'
   ) {
+    if (status !== 'draft' && status !== 'schedule') {
+      throw new BadRequestException('Invalid post status');
+    }
+
     const getPostById = await this._postRepository.getPostById(id, orgId);
     if (!getPostById) {
       throw new BadRequestException('Post not found');
     }
 
+    // Gate on the target state: promoting a draft makes it publishable, so it
+    // has to pass the same validation the create routes run.
+    if (status === 'schedule') {
+      await this.validateExistingPostOrThrow(orgId, id, true);
+    }
+
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
+    console.log(
+      `[PostStateTransition] org=${orgId} post=${id} from=${getPostById.state} to=${state} requested=${status}`
+    );
     await this._postRepository.changeState(id, state);
 
     try {
@@ -1547,6 +1742,15 @@ export class PostsService {
     action: 'schedule' | 'update' = 'schedule'
   ) {
     const getPostById = await this._postRepository.getPostById(id, orgId);
+    if (!getPostById) {
+      throw new BadRequestException('Post not found');
+    }
+
+    // Re-arming an existing non-draft post queues it again, so it has to pass
+    // the same validation. Drafts stay drafts here, nothing becomes publishable.
+    if (action === 'schedule' && getPostById.state !== 'DRAFT') {
+      await this.validateExistingPostOrThrow(orgId, id, true);
+    }
 
     // schedule: Set status to QUEUE and change date (reschedule the post)
     // update: Just change the date without changing the status

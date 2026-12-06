@@ -95,7 +95,33 @@ export class MediaService {
   ) {}
 
   async deleteMedia(org: string, id: string) {
-    return this._mediaRepository.deleteMedia(org, id);
+    const media = await this._mediaRepository.getMediaByIdForOrg(org, id);
+    const deleted = await this._mediaRepository.deleteMedia(org, id);
+
+    if (
+      media?.path &&
+      !(await this._mediaRepository.isPathStillReferenced(org, media.path, id))
+    ) {
+      await this.storage
+        .removeFile(media.path)
+        .catch((err) =>
+          console.error('Failed to remove deleted media file:', media.path, err)
+        );
+    }
+
+    if (
+      media?.thumbnail &&
+      media.thumbnail !== media.path &&
+      !(await this._mediaRepository.isPathStillReferenced(
+        org,
+        media.thumbnail,
+        id
+      ))
+    ) {
+      await this.storage.removeFile(media.thumbnail).catch(() => {});
+    }
+
+    return deleted;
   }
 
   getMediaById(id: string) {
@@ -164,9 +190,24 @@ export class MediaService {
       response.body,
       declaredSize
     );
+    let originalName: string | undefined;
+    try {
+      originalName = new URL(url).pathname.split('/').pop() || undefined;
+    } catch {
+      originalName = undefined;
+    }
     return adjust
-      ? this.saveUploadedFile(org, uploaded.originalname, uploaded.path)
-      : this.saveFile(org, uploaded.originalname, uploaded.path);
+      ? this.saveUploadedFile(
+          org,
+          uploaded.originalname,
+          uploaded.path,
+          originalName
+        )
+      : this.saveFile(org, uploaded.originalname, uploaded.path, originalName);
+  }
+
+  getExistingMediaPaths(org: string, paths: string[]) {
+    return this._mediaRepository.getExistingMediaPaths(org, paths);
   }
 
   saveFile(
@@ -499,7 +540,11 @@ export class MediaService {
     return this._mediaRepository.getMedia(org, page, search);
   }
 
-  saveMediaInformation(org: string, data: SaveMediaInformationDto) {
+  async saveMediaInformation(org: string, data: SaveMediaInformationDto) {
+    const media = await this._mediaRepository.getMediaById(data.id);
+    if (!media || media.organizationId !== org) {
+      throw new HttpException('Media not found', 404);
+    }
     return this._mediaRepository.saveMediaInformation(org, data);
   }
 

@@ -136,12 +136,62 @@ export class IntegrationManager {
       return hasOAuth2 || hasOAuth1;
     }
 
+    if (identifier === 'gmb') {
+      const hasGmb =
+        Boolean(process.env.GOOGLE_GMB_CLIENT_ID?.trim()) &&
+        Boolean(process.env.GOOGLE_GMB_CLIENT_SECRET?.trim());
+      const hasYoutubeFallback =
+        Boolean(process.env.YOUTUBE_CLIENT_ID?.trim()) &&
+        Boolean(process.env.YOUTUBE_CLIENT_SECRET?.trim());
+      return hasGmb || hasYoutubeFallback;
+    }
+
+    if (identifier === 'linkedin-page') {
+      const hasPageCreds =
+        Boolean(process.env.LINKEDIN_PAGE_CLIENT_ID?.trim()) &&
+        Boolean(process.env.LINKEDIN_PAGE_CLIENT_SECRET?.trim());
+      const hasSharedCreds =
+        Boolean(process.env.LINKEDIN_CLIENT_ID?.trim()) &&
+        Boolean(process.env.LINKEDIN_CLIENT_SECRET?.trim());
+      return hasPageCreds || hasSharedCreds;
+    }
+
     const requiredKeys = IntegrationManager.PROVIDER_ENV_KEYS[identifier];
     if (!requiredKeys) {
       return true;
     }
 
     return requiredKeys.every((key) => Boolean(process.env[key]?.trim()));
+  }
+
+  getMissingEnvKeys(identifier: string): string[] {
+    if (identifier === 'x') {
+      if (this.isProviderConfigured('x')) {
+        return [];
+      }
+      return ['X_CLIENT_ID', 'X_CLIENT_SECRET'];
+    }
+
+    if (identifier === 'gmb') {
+      if (this.isProviderConfigured('gmb')) {
+        return [];
+      }
+      return ['GOOGLE_GMB_CLIENT_ID', 'GOOGLE_GMB_CLIENT_SECRET'];
+    }
+
+    if (identifier === 'linkedin-page') {
+      if (this.isProviderConfigured('linkedin-page')) {
+        return [];
+      }
+      return ['LINKEDIN_PAGE_CLIENT_ID', 'LINKEDIN_PAGE_CLIENT_SECRET'];
+    }
+
+    const requiredKeys = IntegrationManager.PROVIDER_ENV_KEYS[identifier];
+    if (!requiredKeys) {
+      return [];
+    }
+
+    return requiredKeys.filter((key) => !process.env[key]?.trim());
   }
 
   // Both are env-driven so cloud and self-hosted instances can differ:

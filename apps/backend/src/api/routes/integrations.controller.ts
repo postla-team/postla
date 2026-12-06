@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpException,
   Param,
   Post,
   Put,
@@ -134,45 +135,53 @@ export class IntegrationsController {
     // the background: the next load has them
     this._integrationService.fillMissingScopes(org.id, list).catch(() => {});
 
-    return {
-      integrations: await Promise.all(
-        list.map(async (p) => {
-          const findIntegration = this._integrationManager.getSocialIntegration(
-            p.providerIdentifier
+    const integrations = await Promise.all(
+      list.map(async (p) => {
+        const findIntegration = this._integrationManager.getSocialIntegration(
+          p.providerIdentifier
+        );
+        if (!findIntegration) {
+          console.warn(
+            `Skipping integration ${p.id}: provider "${p.providerIdentifier}" is not registered`
           );
-          return {
-            name: p.customName || p.name,
-            originalName: p.name,
-            id: p.id,
-            internalId: p.internalId,
-            disabled: p.disabled,
-            editor: findIntegration.editor,
-            stripLinks: !!findIntegration?.stripLinks?.(),
-            picture: p.picture || '/no-picture.jpg',
-            identifier: p.providerIdentifier,
-            inBetweenSteps: this._integrationService.needsPageSelection(
-              p,
-              findIntegration
-            ),
-            refreshNeeded: p.refreshNeeded,
-            isCustomFields: !!findIntegration.customFields,
-            isChromeExtension: !!findIntegration.isChromeExtension,
-            ...(findIntegration.customFields
-              ? { customFields: await findIntegration.customFields() }
-              : {}),
-            display: p.profile,
-            type: p.type,
-            time: JSON.parse(p.postingTimes),
-            changeProfilePicture: !!findIntegration?.changeProfilePicture,
-            changeNickName: !!findIntegration?.changeNickname,
-            analyticsDays: findIntegration?.analyticsDays?.() || [],
-            customer: p.customer,
-            additionalSettings: p.additionalSettings || '[]',
-            // the automation actions this channel's permissions allow
-            automations: this._automationService.channelActions(p),
-          };
-        })
-      ),
+          return undefined;
+        }
+        return {
+          name: p.customName || p.name,
+          originalName: p.name,
+          id: p.id,
+          internalId: p.internalId,
+          disabled: p.disabled,
+          editor: findIntegration.editor,
+          stripLinks: !!findIntegration?.stripLinks?.(),
+          picture: p.picture || '/no-picture.jpg',
+          identifier: p.providerIdentifier,
+          inBetweenSteps: this._integrationService.needsPageSelection(
+            p,
+            findIntegration
+          ),
+          refreshNeeded: p.refreshNeeded,
+          isCustomFields: !!findIntegration.customFields,
+          isChromeExtension: !!findIntegration.isChromeExtension,
+          ...(findIntegration.customFields
+            ? { customFields: await findIntegration.customFields() }
+            : {}),
+          display: p.profile,
+          type: p.type,
+          time: JSON.parse(p.postingTimes),
+          changeProfilePicture: !!findIntegration?.changeProfilePicture,
+          changeNickName: !!findIntegration?.changeNickname,
+          analyticsDays: findIntegration?.analyticsDays?.() || [],
+          customer: p.customer,
+          additionalSettings: p.additionalSettings || '[]',
+          // the automation actions this channel's permissions allow
+          automations: this._automationService.channelActions(p),
+        };
+      })
+    );
+
+    return {
+      integrations: integrations.filter(Boolean),
     };
   }
 
@@ -268,9 +277,23 @@ export class IntegrationsController {
       ? this._integrationManager.getMigrationTarget(integration)
       : undefined;
 
-    const integrationProvider = this._integrationManager.getSocialIntegration(
-      migrateTo || integration
-    );
+    const targetProvider = migrateTo || integration;
+
+    if (!this._integrationManager.isProviderConfigured(targetProvider)) {
+      const missing = this._integrationManager.getMissingEnvKeys(targetProvider);
+      console.warn(
+        `Provider "${targetProvider}" is not configured (missing: ${missing.join(', ') || 'disabled'})`
+      );
+      throw new HttpException(
+        missing.length
+          ? `Provider "${targetProvider}" is not configured (missing: ${missing.join(', ')})`
+          : `Provider "${targetProvider}" is not enabled`,
+        400
+      );
+    }
+
+    const integrationProvider =
+      this._integrationManager.getSocialIntegration(targetProvider);
 
     if (integrationProvider.externalUrl && !externalUrl) {
       throw new Error('Missing external url');
@@ -310,6 +333,7 @@ export class IntegrationsController {
 
       return { url };
     } catch (err) {
+      console.error(`Failed to generate auth URL for ${targetProvider}:`, err);
       return { err: true };
     }
   }

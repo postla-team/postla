@@ -110,7 +110,10 @@ export class PinterestProvider
 
   editor = 'normal' as const;
 
-  public override handleErrors(body: string):
+  public override handleErrors(
+    body: string,
+    status?: number
+  ):
     | {
         type: 'refresh-token' | 'bad-body' | 'retry';
         value: string;
@@ -171,6 +174,25 @@ export class PinterestProvider
         type: 'bad-body' as const,
         value:
           'When uploading a video, you must add also an image to be used as a cover image.',
+      };
+    }
+
+    if (
+      body.indexOf('"code":21') > -1 ||
+      body.indexOf('"code": 21') > -1 ||
+      body.indexOf("didn't finish after") > -1
+    ) {
+      return {
+        type: 'retry' as const,
+        value:
+          'Pinterest timed out creating the pin. Retrying automatically.',
+      };
+    }
+
+    if (status && status >= 500) {
+      return {
+        type: 'retry' as const,
+        value: `Pinterest returned a temporary server error (HTTP ${status}). Retrying automatically.`,
       };
     }
 

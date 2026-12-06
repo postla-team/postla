@@ -44,6 +44,9 @@ const refuseStaleSelection = (res: Response, cookie: string) => {
   res.status(403).send();
 };
 
+const LAST_ONLINE_THROTTLE_MS = 5 * 60 * 1000;
+const lastOnlineCache = new Map<string, number>();
+
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
@@ -74,6 +77,25 @@ export class AuthMiddleware implements NestMiddleware {
 
       if (!user.activated) {
         throw new HttpForbiddenException();
+      }
+
+      const now = Date.now();
+      const cachedAt = lastOnlineCache.get(user.id) || 0;
+      const dbLastOnline = user.lastOnline
+        ? new Date(user.lastOnline).getTime()
+        : 0;
+      if (
+        now - cachedAt >= LAST_ONLINE_THROTTLE_MS &&
+        now - dbLastOnline >= LAST_ONLINE_THROTTLE_MS
+      ) {
+        if (lastOnlineCache.size > 10000) {
+          const firstKey = lastOnlineCache.keys().next().value;
+          if (firstKey) {
+            lastOnlineCache.delete(firstKey);
+          }
+        }
+        lastOnlineCache.set(user.id, now);
+        this._userService.updateLastOnline(user.id).catch(() => {});
       }
 
       const impersonate = req.cookies.impersonate || req.headers.impersonate;

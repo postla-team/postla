@@ -40,12 +40,69 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import Link from 'next/link';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BYOK_AI_PROVIDERS } from '@gitroom/nestjs-libraries/ai/ai-providers.config';
 
 export const AgentChat: FC = () => {
   const { backendUrl } = useVariables();
   const params = useParams<{ id: string }>();
   const { properties } = useContext(PropertiesContext);
   const t = useT();
+  const user = useUser();
+
+  if (!user?.hasAiProvider) {
+    return (
+      <div className="trz agent bg-newBgColorInner flex flex-col justify-center items-center flex-1 p-[24px]">
+        <div className="max-w-[680px] w-full rounded-[14px] border border-newBorder bg-newBgColor p-[28px] flex flex-col gap-[18px]">
+          <div className="flex flex-col gap-[8px]">
+            <h2 className="text-[22px] font-[600] text-newTextColor">
+              Site İçi AI Asistanını Bağlayın (BYOK)
+            </h2>
+            <p className="text-[14px] text-textItemBlur leading-[1.6]">
+              Postla ekstra komisyon almadan kendi API anahtarınızla çalışır.
+              OpenRouter, Google Gemini, NVIDIA NIM veya Groq gibi ücretsiz
+              kotalı sağlayıcılardan bir anahtar alıp saniyeler içinde aktif
+              edebilirsiniz.
+            </p>
+          </div>
+          <div className="grid grid-cols-3 tablet:grid-cols-2 mobile:grid-cols-1 gap-[10px]">
+            {BYOK_AI_PROVIDERS.map((provider) => (
+              <a
+                key={provider.id}
+                href={provider.docsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-[10px] border border-newBorder bg-newBgColorInner hover:border-emerald-500/60 p-[12px] flex flex-col gap-[4px] transition-colors"
+              >
+                <div className="flex items-center justify-between gap-[6px]">
+                  <span className="text-[13px] font-[600] text-newTextColor">
+                    {provider.name}
+                  </span>
+                  <span className="text-[11px] text-emerald-400">↗</span>
+                </div>
+                <span className="text-[11px] text-textItemBlur">
+                  {provider.badge}
+                </span>
+              </a>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-[12px] pt-[6px]">
+            <span className="text-[12px] text-textItemBlur">
+              Dilerseniz Ayarlar → Agents / Dev üzerinden Claude / ChatGPT MCP
+              bağlantısını da kullanabilirsiniz.
+            </span>
+            <Link
+              href="/settings?tab=ai_provider"
+              className="px-[18px] py-[10px] rounded-[8px] bg-emerald-600 hover:bg-emerald-500 text-white text-[14px] font-[600] whitespace-nowrap"
+            >
+              Ayarlar → AI Sağlayıcıyı Bağla
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <CopilotKit
@@ -75,9 +132,9 @@ export const AgentChat: FC = () => {
             className="w-full h-full"
             labels={{
               title: t('your_assistant', 'Your Assistant'),
-              initial: t('agent_welcome_message', `Hello, I am your Postiz agent 🙌🏻.
+              initial: t('agent_welcome_message', `Hello, I am your Postla agent 🙌🏻.
               
-I can schedule a post or multiple posts to multiple channels and generate pictures and videos.
+I can help write, refine, and schedule a post or multiple posts to your connected channels.
 
 You can select the channels you want to use from the left menu.
 

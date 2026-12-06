@@ -198,46 +198,59 @@ export const AddOrEditWebhook: FC<{
   );
   const sendTest = useCallback(async () => {
     const url = form.getValues('url');
-    toast.show(t('webhook_sent', 'Webhook send'), 'success');
     try {
-      await fetch(`/webhooks/send?url=${encodeURIComponent(url)}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify([
-          {
-            id: 'cm6tcts4f0005qcwit25cis26',
-            content: 'This is the first post to instagram',
-            publishDate: '2025-02-06T13:09:00.000Z',
-            releaseURL: 'https://facebook.com/release/release',
-            state: 'PUBLISHED',
-            integration: {
-              id: 'cm6s4uyou0001i2r47pxix6z1',
-              name: 'test',
-              providerIdentifier: 'instagram',
-              picture: 'https://uploads.gitroom.com/F6LSCD8wrrQ.jpeg',
-              type: 'social',
-            },
+      const res = await fetch(
+        `/webhooks/send?url=${encodeURIComponent(url)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
           },
-          {
-            id: 'cm6tcts4f0005qcwit25cis26',
-            content: 'This is the second post to facebook',
-            publishDate: '2025-02-06T13:09:00.000Z',
-            releaseURL: 'https://facebook.com/release2/release2',
-            state: 'PUBLISHED',
-            integration: {
-              id: 'cm6s4uyou0001i2r47pxix6z1',
-              name: 'test2',
-              providerIdentifier: 'facebook',
-              picture: 'https://uploads.gitroom.com/F6LSCD8wrrQ.jpeg',
-              type: 'social',
+          body: JSON.stringify([
+            {
+              id: 'cm6tcts4f0005qcwit25cis26',
+              content: 'This is the first post to instagram',
+              publishDate: '2025-02-06T13:09:00.000Z',
+              releaseURL: 'https://facebook.com/release/release',
+              state: 'PUBLISHED',
+              integration: {
+                id: 'cm6s4uyou0001i2r47pxix6z1',
+                name: 'test',
+                providerIdentifier: 'instagram',
+                picture: 'https://uploads.gitroom.com/F6LSCD8wrrQ.jpeg',
+                type: 'social',
+              },
             },
-          },
-        ]),
-      });
+            {
+              id: 'cm6tcts4f0005qcwit25cis26',
+              content: 'This is the second post to facebook',
+              publishDate: '2025-02-06T13:09:00.000Z',
+              releaseURL: 'https://facebook.com/release2/release2',
+              state: 'PUBLISHED',
+              integration: {
+                id: 'cm6s4uyou0001i2r47pxix6z1',
+                name: 'test2',
+                providerIdentifier: 'facebook',
+                picture: 'https://uploads.gitroom.com/F6LSCD8wrrQ.jpeg',
+                type: 'social',
+              },
+            },
+          ]),
+        }
+      );
+      const result = await res.json().catch(() => ({}));
+      if (res.ok && result?.send) {
+        toast.show(t('webhook_sent', 'Webhook sent'), 'success');
+      } else {
+        toast.show(
+          `Webhook failed${result?.status ? ` (HTTP ${result.status})` : ''}${
+            result?.error ? `: ${result.error}` : ''
+          }`,
+          'warning'
+        );
+      }
     } catch (e: any) {
-      /** empty **/
+      toast.show(e?.message || 'Webhook test failed', 'warning');
     }
   }, []);
 

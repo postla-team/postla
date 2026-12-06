@@ -14,7 +14,6 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 export const Null: FC<{
   onSave: (data: any) => Promise<void>;
-  existingId: string[];
 }> = () => null;
 export const ContinueProvider: FC = () => {
   const { mutate } = useSWRConfig();
@@ -166,7 +165,6 @@ const ModalContent: FC<{
     >
       <Provider
         onSave={onSave}
-        existingId={integrations}
         allowMultiple={!!channelQuota.total}
         maxNew={Math.max(1, channelQuota.total - channelQuota.used)}
         connectedIds={integrations}

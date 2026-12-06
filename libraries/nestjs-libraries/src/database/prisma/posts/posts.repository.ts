@@ -205,7 +205,11 @@ export class PostsRepository {
     }
   }
 
-  async getPosts(orgId: string, query: GetPostsDto) {
+  async getPosts(
+    orgId: string,
+    query: GetPostsDto,
+    includeAttachments = false
+  ) {
     // Use the provided start and end dates directly
     const startDate = dayjs.utc(query.startDate).toDate();
     const endDate = dayjs.utc(query.endDate).toDate();
@@ -241,6 +245,7 @@ export class PostsRepository {
       group: true,
       creationMethod: true,
       settings: true,
+      ...(includeAttachments ? { image: true } : {}),
       tags: {
         where: {
           tag: {
@@ -322,10 +327,12 @@ export class PostsRepository {
       }
 
       while (!occurrence.isAfter(rangeEnd)) {
+        const projected = !occurrence.isSame(firstDate);
         result.push({
           ...post,
           publishDate: occurrence.toDate(),
           actualDate: post.publishDate,
+          ...(projected ? { projected } : {}),
         });
         occurrence = occurrence.add(post.intervalInDays, 'day');
       }
@@ -715,6 +722,18 @@ export class PostsRepository {
         releaseURL,
         releaseId: postId,
         publishedAt: new Date(),
+      },
+    });
+  }
+
+  getPostReleaseId(id: string) {
+    return this._post.model.post.findUnique({
+      where: {
+        id,
+      },
+      select: {
+        releaseId: true,
+        releaseURL: true,
       },
     });
   }

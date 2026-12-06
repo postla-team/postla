@@ -940,7 +940,12 @@ export const MainBillingComponent: FC<{
           canceled={!!subscription.cancelAt}
         />
       )}
-      {!!subscription?.id && (
+      {!!subscription?.id &&
+        (!!user?.hasStripeCustomer ||
+          (isGeneral &&
+            !subscription?.cancelAt &&
+            !user?.adminGrantedSubscription) ||
+          (user?.isTrailing && !subscription?.cancelAt)) && (
         <div className="flex items-center gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:flex-col mobile:items-stretch mobile:p-[16px]">
           <div className="w-[48px] h-[48px] rounded-full bg-[#612bd3]/10 text-[#612bd3] flex items-center justify-center shrink-0 mobile:hidden">
             <svg
@@ -970,7 +975,9 @@ export const MainBillingComponent: FC<{
             </div>
           </div>
           <div className="flex items-center gap-[8px] mobile:flex-col-reverse mobile:items-stretch">
-            {isGeneral && !subscription?.cancelAt && (
+            {isGeneral &&
+              !subscription?.cancelAt &&
+              !user?.adminGrantedSubscription && (
               <button
                 type="button"
                 disabled={loading}
@@ -992,13 +999,15 @@ export const MainBillingComponent: FC<{
                 )}
               </button>
             )}
-            <button
-              type="button"
-              onClick={updatePayment}
-              className="h-[44px] px-[16px] rounded-[8px] bg-btnSimple text-btnText text-[14px] font-[500] hover:opacity-80 transition-opacity"
-            >
-              {t('billing_update_payment_method', 'Update payment method')}
-            </button>
+            {!!user?.hasStripeCustomer && (
+              <button
+                type="button"
+                onClick={updatePayment}
+                className="h-[44px] px-[16px] rounded-[8px] bg-btnSimple text-btnText text-[14px] font-[500] hover:opacity-80 transition-opacity"
+              >
+                {t('billing_update_payment_method', 'Update payment method')}
+              </button>
+            )}
             {user?.isTrailing && !subscription?.cancelAt && (
               <button
                 type="button"

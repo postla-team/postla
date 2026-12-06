@@ -19,29 +19,23 @@ export const customFetch = (
         ? undefined
         : new URL(window.location.href).searchParams.get('loggedAuth');
     const newRequestObject = await params?.beforeRequest?.(url, options);
-    const authNonSecuredCookie =
-      typeof document === 'undefined'
-        ? null
-        : document.cookie
-            .split(';')
-            .find((p) => p.includes('auth='))
-            ?.split('=')[1];
+    const getCookie = (name: string) => {
+      if (typeof document === 'undefined') {
+        return null;
+      }
+      const prefix = `${name}=`;
+      const match = document.cookie
+        .split(';')
+        .map((p) => p.trim())
+        .find((p) => p.startsWith(prefix));
+      return match ? match.slice(prefix.length) : null;
+    };
 
-    const authNonSecuredOrg =
-      typeof document === 'undefined'
-        ? null
-        : document.cookie
-            .split(';')
-            .find((p) => p.includes('showorg='))
-            ?.split('=')[1];
+    const authNonSecuredCookie = getCookie('auth');
 
-    const authNonSecuredImpersonate =
-      typeof document === 'undefined'
-        ? null
-        : document.cookie
-            .split(';')
-            .find((p) => p.includes('impersonate='))
-            ?.split('=')[1];
+    const authNonSecuredOrg = getCookie('showorg');
+
+    const authNonSecuredImpersonate = getCookie('impersonate');
 
     const fetchRequest = await fetch(params.baseUrl + url, {
       ...(secured ? { credentials: 'include' } : {}),

@@ -179,4 +179,8 @@ export class UsersService {
   updateTimezone(userId: string, body: TimezoneDto) {
     return this._usersRepository.updateTimezone(userId, body);
   }
+
+  updateLastOnline(userId: string) {
+    return this._usersRepository.updateLastOnline(userId);
+  }
 }

@@ -78,11 +78,15 @@ export async function isSafePublicHttpsUrl(value: unknown): Promise<boolean> {
     return false;
   }
 
-  if (parsed.protocol !== 'https:') {
+  if (!parsed.hostname) {
     return false;
   }
 
-  if (!parsed.hostname) {
+  if (process.env.DISABLE_SSRF_PROTECTION === 'true') {
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  }
+
+  if (parsed.protocol !== 'https:') {
     return false;
   }
 

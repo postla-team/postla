@@ -1,7 +1,7 @@
 'use client';
 
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import React, { FC, useCallback, useMemo } from 'react';
+import React, { FC, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Input } from '@gitroom/react/form/input';
 import { FieldValues, FormProvider, useForm } from 'react-hook-form';
@@ -20,12 +20,32 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+import { FREE_PLAN_LIMITS } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 const resolver = classValidatorResolver(ApiKeyDto);
 
-export const useAddProvider = (update?: () => void, invite?: boolean) => {
+export const useAddProvider = (
+  update?: () => void,
+  invite?: boolean,
+  currentChannelsCount?: number
+) => {
   const modal = useModals();
   const fetch = useFetch();
+  const user = useUser();
   return useCallback(async () => {
+    const isFree = user?.tier?.current === 'FREE';
+    const maxChannels = user?.totalChannels || FREE_PLAN_LIMITS.maxChannels;
+    if (
+      isFree &&
+      typeof currentChannelsCount === 'number' &&
+      currentChannelsCount >= maxChannels
+    ) {
+      openEarlyAccessModal({ trigger_source: 'channel_limit' });
+      return;
+    }
+
     const data = await (await fetch('/integrations')).json();
     modal.openModal({
       title: 'Add Channel',
@@ -34,14 +54,22 @@ export const useAddProvider = (update?: () => void, invite?: boolean) => {
         <AddProviderComponent invite={!!invite} update={update} {...data} />
       ),
     });
-  }, []);
+  }, [user?.tier?.current, user?.totalChannels, currentChannelsCount]);
 };
 export const AddProviderButton: FC<{
   update?: () => void;
+  currentChannelsCount?: number;
 }> = (props) => {
-  const { update } = props;
-  const add = useAddProvider(update);
-  const invite = useAddProvider(update, true);
+  const { update, currentChannelsCount } = props;
+  const user = useUser();
+  const isFree = user?.tier?.current === 'FREE';
+  const maxChannels = user?.totalChannels || FREE_PLAN_LIMITS.maxChannels;
+  const atChannelLimit =
+    isFree &&
+    typeof currentChannelsCount === 'number' &&
+    currentChannelsCount >= maxChannels;
+  const add = useAddProvider(update, false, currentChannelsCount);
+  const invite = useAddProvider(update, true, currentChannelsCount);
   const t = useT();
 
   return (
@@ -67,8 +95,9 @@ export const AddProviderButton: FC<{
             />
           </svg>
         </div>
-        <div className="text-start text-[14px] group-[.sidebar]:hidden">
-          {t('add_channel', 'Add Channel')}
+        <div className="text-start text-[14px] group-[.sidebar]:hidden flex items-center gap-[6px]">
+          <span>{t('add_channel', 'Add Channel')}</span>
+          {atChannelLimit && <ProBadge />}
         </div>
       </button>
       <button
@@ -482,6 +511,18 @@ const ChromeExtensionWarning: FC<{
   );
 };
 
+const fuzzyMatch = (query: string, text: string): boolean => {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = text.toLowerCase();
+  if (hay.includes(q)) return true;
+  let qi = 0;
+  for (let i = 0; i < hay.length && qi < q.length; i++) {
+    if (hay[i] === q[qi]) qi++;
+  }
+  return qi === q.length;
+};
+
 export const AddProviderComponent: FC<{
   social: Array<{
     identifier: string;
@@ -519,6 +560,7 @@ export const AddProviderComponent: FC<{
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
+  const [searchQuery, setSearchQuery] = useState('');
   const getSocialLink = useCallback(
     (
         invite: boolean,
@@ -706,18 +748,17 @@ export const AddProviderComponent: FC<{
   const filteredSocial = useMemo(
     () =>
       social.filter((item) => {
-        if (!props.invite) {
-          return true;
+        if (props.invite) {
+          const allowed =
+            !item.isExternal &&
+            !item.isWeb3 &&
+            !item.isChromeExtension &&
+            !item.customFields;
+          if (!allowed) return false;
         }
-
-        return (
-          !item.isExternal &&
-          !item.isWeb3 &&
-          !item.isChromeExtension &&
-          !item.customFields
-        );
+        return fuzzyMatch(searchQuery, `${item.name} ${item.identifier}`);
       }),
-    [social, props.invite]
+    [social, props.invite, searchQuery]
   );
 
   const configuredSocial = useMemo(
@@ -827,7 +868,30 @@ export const AddProviderComponent: FC<{
 
   return (
     <div className="w-full flex flex-col gap-[20px] rounded-[4px] relative">
-      {configuredSocial.length > 0 && unconfiguredSocial.length > 0 ? (
+      <div className="relative">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={t('search_channels', 'Search channels...')}
+          className="w-full bg-newBgColor border border-tableBorder rounded-[8px] px-[12px] py-[8px] pe-[32px] text-[14px] text-textColor placeholder:text-textColor/50 focus:outline-none focus:border-btnPrimary"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Clear search"
+            className="absolute end-[10px] top-[50%] -translate-y-[50%] text-[14px] text-textColor/60 hover:text-textColor cursor-pointer"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+      {filteredSocial.length === 0 ? (
+        <div className="py-[24px] text-center text-[14px] text-textColor/60">
+          {t('no_channels_found', 'No matching channels found.')}
+        </div>
+      ) : configuredSocial.length > 0 && unconfiguredSocial.length > 0 ? (
         <div className="flex flex-col gap-[18px]">
           <div className="flex flex-col gap-[10px]">
             <div className="flex items-center gap-[8px] text-[13px] font-medium text-textColor">

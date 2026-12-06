@@ -18,6 +18,7 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
 import {
+  Disconnect,
   NotEnoughScopes,
   RefreshToken,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -95,6 +96,49 @@ export class IntegrationService {
     return this._integrationRepository.checkPreviousConnections(org, id);
   }
 
+  private isHostedPicture(url?: string | null): boolean {
+    if (!url) {
+      return false;
+    }
+    if (url.includes('imagedelivery.net')) {
+      return true;
+    }
+    const bucketUrl = process.env.CLOUDFLARE_BUCKET_URL?.replace(/\/+$/, '');
+    if (bucketUrl && url.startsWith(bucketUrl + '/')) {
+      return true;
+    }
+    const frontendUrl = process.env.FRONTEND_URL?.replace(/\/+$/, '');
+    if (frontendUrl && url.startsWith(`${frontendUrl}/uploads/`)) {
+      return true;
+    }
+    return url.startsWith('/uploads/');
+  }
+
+  private isRemovableHostedPicture(url?: string | null): boolean {
+    return this.isHostedPicture(url) && !url!.includes('imagedelivery.net');
+  }
+
+  private async removeOrphanHostedPicture(
+    picture?: string | null,
+    excludeId?: string
+  ) {
+    if (!this.isRemovableHostedPicture(picture)) {
+      return;
+    }
+    const count =
+      await this._integrationRepository.countActiveIntegrationsByPicture(
+        picture!,
+        excludeId
+      );
+    if (count === 0) {
+      await this.storage
+        .removeFile(picture!)
+        .catch((err) =>
+          console.error('Failed to remove old channel picture:', picture, err)
+        );
+    }
+  }
+
   async createOrUpdateIntegration(
     additionalSettings:
       | {
@@ -123,8 +167,18 @@ export class IntegrationService {
     rootInternalId?: string,
     expectedRootInternalId?: string | null
   ) {
+    const isAlreadyHosted = this.isHostedPicture(picture);
+    const existing =
+      picture && !isAlreadyHosted
+        ? await this._integrationRepository.findExistingPicture(
+            org,
+            internalId,
+            provider
+          )
+        : null;
+
     const uploadedPicture = picture
-      ? picture?.indexOf('imagedelivery.net') > -1
+      ? isAlreadyHosted
         ? picture
         : await this.storage.uploadSimple(picture).catch((err) => {
             console.log('Failed to upload profile picture:', picture, err);
@@ -132,7 +186,7 @@ export class IntegrationService {
           })
       : undefined;
 
-    return this._integrationRepository.createOrUpdateIntegration(
+    const saved = await this._integrationRepository.createOrUpdateIntegration(
       additionalSettings,
       oneTimeToken,
       org,
@@ -152,6 +206,16 @@ export class IntegrationService {
       rootInternalId,
       expectedRootInternalId
     );
+
+    if (
+      existing?.picture &&
+      uploadedPicture &&
+      existing.picture !== uploadedPicture
+    ) {
+      await this.removeOrphanHostedPicture(existing.picture, saved?.id);
+    }
+
+    return saved;
   }
 
   saveScopes(org: string, id: string, scopes: string[]) {
@@ -492,7 +556,7 @@ export class IntegrationService {
         refreshToken,
         expiresIn,
         undefined,
-        false,
+        integration.inBetweenSteps,
         undefined,
         undefined,
         undefined,
@@ -526,7 +590,15 @@ export class IntegrationService {
   }
 
   async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
+    const existing = await this._integrationRepository.getIntegrationById(
+      org,
+      id
+    );
+    const result = await this._integrationRepository.deleteChannel(org, id);
+    if (existing?.picture) {
+      await this.removeOrphanHostedPicture(existing.picture, id);
+    }
+    return result;
   }
 
   async disableIntegrations(org: string, totalChannels: number) {
@@ -887,7 +959,7 @@ export class IntegrationService {
     const getIntegration = await this.getIntegrationById(org.id, integration);
 
     if (!getIntegration) {
-      throw new Error('Invalid integration');
+      throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
     }
 
     if (getIntegration.type !== 'social') {
@@ -977,6 +1049,11 @@ export class IntegrationService {
         );
         return analytics;
       } catch (e) {
+        if (e instanceof Disconnect) {
+          await this.disconnectChannel(org.id, getIntegration, e.message);
+          return [];
+        }
+
         if (e instanceof RefreshToken) {
           return this.checkAnalytics(org, integration, date, true);
         }

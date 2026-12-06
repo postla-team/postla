@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Context } from '@temporalio/activity';
 import {
   Activity,
   ActivityMethod,
@@ -200,7 +201,15 @@ export class PostActivity {
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
     const [root, ...comments] = getPosts.map(slimPost);
-    return [reanchorInterval(root), ...comments];
+
+    // a thread item with no text and no media has nothing to publish
+    const publishable = comments.filter(
+      (comment) =>
+        JSON.parse(comment.image || '[]').length ||
+        stripHtmlValidation('normal', comment.content || '', true).trim()
+    );
+
+    return [reanchorInterval(root), ...publishable];
   }
 
   @ActivityMethod()
@@ -444,6 +453,21 @@ export class PostActivity {
       integration.providerIdentifier
     );
 
+    const [firstPost] = posts;
+    if (firstPost) {
+      const current = await this._postService.getPostReleaseId(firstPost.id);
+      if (current?.releaseId && current.releaseId !== firstPost.releaseId) {
+        return [
+          {
+            id: firstPost.id,
+            postId: current.releaseId,
+            releaseURL: current.releaseURL || '',
+            status: 'success',
+          },
+        ];
+      }
+    }
+
     setHeartbeatDetails('update tags');
     const newPosts = await this._postService.updateTags(
       integration.organizationId,
@@ -485,7 +509,14 @@ export class PostActivity {
             integration.internalId,
             integration.token,
             mappedPosts,
-            integration
+            integration,
+            async (response) => {
+              await this._postService.updatePost(
+                response.id,
+                response.postId,
+                response.releaseURL
+              );
+            }
           );
 
     // The post is already published at this point: the streak is best-effort,
@@ -676,9 +707,14 @@ export class PostActivity {
       integration.providerIdentifier
     );
 
+    const scheduled =
+      Context.current().info.workflowType === 'refreshTokenWorkflow';
+
     try {
       const refresh = await this._refreshIntegrationService.refresh(
-        integration
+        integration,
+        '',
+        scheduled
       );
       if (!refresh) {
         return false;

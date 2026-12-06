@@ -16,6 +16,9 @@ import {
   ChevronRightIcon,
   DropdownArrowIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
 
 // one part of the time in the mobile sheet, typed or stepped with the arrows
 const TimeField: FC<{
@@ -69,12 +72,27 @@ export const DatePickerPanel: FC<{
 }> = (props) => {
   const { date, onChange, sheet } = props;
   const t = useT();
+  const user = useUser();
+  const maxScheduleDays = user?.tier?.max_schedule_days;
   const [month, setMonth] = useState(toPickerDate(date));
+
+  const isBeyondFreeHorizon = useCallback(
+    (day: Date | dayjs.Dayjs) => {
+      if (!maxScheduleDays) return false;
+      const limit = newDayjs().add(maxScheduleDays, 'day').startOf('day');
+      return dayjs(day).startOf('day').isAfter(limit);
+    },
+    [maxScheduleDays]
+  );
 
   // the pickers give machine-local dates, so their wall clock is read with
   // plain dayjs and then placed in the user's timezone
   const changeDate = useCallback(
     (type: 'date' | 'time') => (day: Date) => {
+      if (type === 'date' && isBeyondFreeHorizon(day)) {
+        openEarlyAccessModal({ trigger_source: 'post_limit' });
+        return;
+      }
       onChange(
         newDayjs(
           type === 'time'
@@ -83,7 +101,7 @@ export const DatePickerPanel: FC<{
         )
       );
     },
-    [date]
+    [date, isBeyondFreeHorizon, onChange]
   );
 
   const changeTime = useCallback(
@@ -157,6 +175,8 @@ export const DatePickerPanel: FC<{
                   ? '!bg-boxFocused !text-textItemFocused !font-[600] !outline-none'
                   : modifiers.outside
                   ? '!text-newTextColor/20 !font-[400]'
+                  : isBeyondFreeHorizon(day)
+                  ? '!text-textItemBlur/35 !font-[400]'
                   : dayjs(day).isSame(toPickerDate(newDayjs()), 'day')
                   ? '!text-[#FC69FF] !font-[600]'
                   : '!text-textItemBlur !font-[400]'
@@ -240,13 +260,18 @@ export const DatePickerPanel: FC<{
         value={toPickerDate(date)}
         dayClassName={(date, modifiers) => {
           if (modifiers.weekend) {
-            return '!text-customColor28';
+            return isBeyondFreeHorizon(date)
+              ? '!text-customColor28 opacity-40'
+              : '!text-customColor28';
           }
           if (modifiers.outside) {
             return '!text-gray';
           }
           if (modifiers.selected) {
             return '!text-white !bg-seventh !outline-none';
+          }
+          if (isBeyondFreeHorizon(date)) {
+            return '!text-textColor opacity-40';
           }
           return '!text-textColor';
         }}
@@ -267,6 +292,21 @@ export const DatePickerPanel: FC<{
         }}
         defaultValue={toPickerDate(date)}
       />
+      {!!maxScheduleDays && (
+        <button
+          type="button"
+          onClick={() => openEarlyAccessModal({ trigger_source: 'post_limit' })}
+          className="mt-[10px] w-full flex items-center justify-between gap-[8px] px-[10px] py-[7px] rounded-[8px] bg-newBgColorInner border border-newBorder hover:border-[#14B8A6]/50 text-[11.5px] text-textItemBlur transition-colors cursor-pointer"
+        >
+          <span>
+            {t(
+              'free_schedule_limit_hint',
+              'Ücretsiz planda maks. 7 gün ileriye zamanlanabilir'
+            )}
+          </span>
+          <ProBadge />
+        </button>
+      )}
     </>
   );
 };

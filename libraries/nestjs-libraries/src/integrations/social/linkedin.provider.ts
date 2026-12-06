@@ -13,6 +13,7 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { timer } from '@gitroom/helpers/utils/timer';
 import {
   BadBody,
+  NotEnoughScopes,
   RefreshToken,
   SocialAbstract,
   ValidityMedia,
@@ -40,6 +41,7 @@ type LinkedinPendingData = {
   isPdf: boolean;
   pdfTitle?: string;
   mediaIds: string[];
+  mediaAlts?: Record<string, string>;
   // Media whose processing status can be read via GET: videos for every token,
   // images/documents only for organization tokens.
   poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[];
@@ -200,7 +202,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     const codeVerifier = makeSecureId(30);
     const url = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${
       process.env.LINKEDIN_CLIENT_ID
-    }&prompt=none&redirect_uri=${encodeURIComponent(
+    }&redirect_uri=${encodeURIComponent(
       `${process.env.FRONTEND_URL}/integrations/social/linkedin`
     )}&state=${state}&scope=${encodeURIComponent(
       this.getEffectiveScopes().join(' ')
@@ -222,27 +224,38 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     body.append('code', params.code);
     body.append(
       'redirect_uri',
-      `${process.env.FRONTEND_URL}/integrations/social/linkedin${
-        params.refresh ? `?refresh=${params.refresh}` : ''
-      }`
+      `${process.env.FRONTEND_URL}/integrations/social/linkedin`
     );
     body.append('client_id', process.env.LINKEDIN_CLIENT_ID!);
     body.append('client_secret', process.env.LINKEDIN_CLIENT_SECRET!);
 
-    const {
-      access_token: accessToken,
-      expires_in: expiresIn,
-      refresh_token: refreshToken,
-      scope,
-    } = await (
-      await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
+    const tokenResponse = await fetch(
+      'https://www.linkedin.com/oauth/v2/accessToken',
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body,
-      })
-    ).json();
+      }
+    );
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || tokenData.error || !tokenData.access_token) {
+      console.error(
+        `[linkedin] token exchange failed: status=${tokenResponse.status} error=${tokenData.error || ''} description=${tokenData.error_description || ''}`
+      );
+      throw new NotEnoughScopes(
+        tokenData.error_description ||
+          tokenData.error ||
+          `LinkedIn token exchange failed (HTTP ${tokenResponse.status})`
+      );
+    }
+    const {
+      access_token: accessToken,
+      expires_in: expiresIn,
+      refresh_token: refreshToken,
+      scope,
+    } = tokenData;
 
     this.checkScopes(this.getEffectiveScopes(), scope);
 
@@ -519,7 +532,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
   }
 
   protected fixText(text: string) {
-    const pattern = /@\[.+?]\(urn:li:organization.+?\)/g;
+    const pattern = /@\[.+?]\(urn:li:organization.+?\)|https?:\/\/[^\s]+/g;
     const matches = text.match(pattern) || [];
     const splitAll = text.split(pattern);
     const splitTextReformat = splitAll.map((p) => {
@@ -529,7 +542,6 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
         .replace(/>/g, '\\>')
         .replace(/#/g, '\\#')
         .replace(/~/g, '\\~')
-        .replace(/_/g, '\\_')
         .replace(/\|/g, '\\|')
         .replace(/\[/g, '\\[')
         .replace(/]/g, '\\]')
@@ -620,12 +632,14 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     type: 'company' | 'personal'
   ): Promise<{
     mediaUploads: Record<string, string[]>;
+    mediaAlts: Record<string, string>;
     poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[];
     graceChecks: number;
   }> {
     // Media is uploaded sequentially on purpose: uploading everything with
     // Promise.all holds every file in memory at the same time.
     const mediaUploads: Record<string, string[]> = {};
+    const mediaAlts: Record<string, string> = {};
     const poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[] =
       [];
     let graceChecks = 0;
@@ -663,6 +677,9 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
 
         mediaUploads[post.id] = mediaUploads[post.id] || [];
         mediaUploads[post.id].push(uploaded.id);
+        if (media.alt?.trim() && uploaded.id.startsWith('urn:li:image:')) {
+          mediaAlts[uploaded.id] = media.alt.trim();
+        }
 
         if (uploaded.poll) {
           poll.push(uploaded.poll);
@@ -676,7 +693,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       }
     }
 
-    return { mediaUploads, poll, graceChecks };
+    return { mediaUploads, mediaAlts, poll, graceChecks };
   }
 
   private async prepareMediaBuffer(mediaUrl: string): Promise<Buffer> {
@@ -712,7 +729,12 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     return await (keepFormat ? pipeline : pipeline.toFormat('jpeg')).toBuffer();
   }
 
-  private buildPostContent(isPdf: boolean, mediaIds: string[], pdfTitle?: string) {
+  private buildPostContent(
+    isPdf: boolean,
+    mediaIds: string[],
+    pdfTitle?: string,
+    mediaAlts?: Record<string, string>
+  ) {
     if (mediaIds.length === 0) {
       return {};
     }
@@ -722,6 +744,9 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
         content: {
           media: {
             ...(isPdf ? { title: pdfTitle || 'slides' } : {}),
+            ...(!isPdf && mediaAlts?.[mediaIds[0]]
+              ? { altText: mediaAlts[mediaIds[0]] }
+              : {}),
             id: mediaIds[0],
           },
         },
@@ -731,7 +756,10 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     return {
       content: {
         multiImage: {
-          images: mediaIds.map((id) => ({ id })),
+          images: mediaIds.map((id) => ({
+            id,
+            ...(mediaAlts?.[id] ? { altText: mediaAlts[id] } : {}),
+          })),
         },
       },
     };
@@ -743,7 +771,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     message: string,
     mediaIds: string[],
     isPdf: boolean,
-    pdfTitle?: string
+    pdfTitle?: string,
+    mediaAlts?: Record<string, string>
   ) {
     const author =
       type === 'personal' ? `urn:li:person:${id}` : `urn:li:organization:${id}`;
@@ -757,7 +786,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
         targetEntities: [] as string[],
         thirdPartyDistributionChannels: [] as string[],
       },
-      ...this.buildPostContent(isPdf, mediaIds, pdfTitle),
+      ...this.buildPostContent(isPdf, mediaIds, pdfTitle, mediaAlts),
       lifecycleState: 'PUBLISHED',
       isReshareDisabledByAuthor: false,
     };
@@ -770,7 +799,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     mediaIds: string[],
     type: 'company' | 'personal',
     isPdf: boolean,
-    pdfTitle?: string
+    pdfTitle?: string,
+    mediaAlts?: Record<string, string>
   ): Promise<string> {
     const postPayload = this.createLinkedInPostPayload(
       authorId,
@@ -778,7 +808,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       message,
       mediaIds,
       isPdf,
-      pdfTitle
+      pdfTitle,
+      mediaAlts
     );
 
     const response = await this.fetch(`https://api.linkedin.com/rest/posts`, {
@@ -821,7 +852,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       {
         method: 'POST',
         headers: {
-        'LinkedIn-Version': '202306',
+        'LinkedIn-Version': LINKEDIN_API_VERSION,
         'X-Restli-Protocol-Version': '2.0.0',
         'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
@@ -836,8 +867,10 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       }
     );
 
-    const { object } = await response.json();
-    return object;
+    return (
+      response.headers.get('x-restli-id') ||
+      (await response.json().catch(() => ({})))?.object
+    );
   }
 
   private createPostResponse(
@@ -881,12 +914,13 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     // Upload the media now; the asynchronous processing wait moves to
     // checkPostStatus and the post itself is only created by finalizePost, so
     // nothing here is irreversible - a failure leaves only orphaned media.
-    const { mediaUploads, poll, graceChecks } = await this.processMediaForPosts(
-      [processedFirstPost],
-      accessToken,
-      id,
-      type
-    );
+    const { mediaUploads, mediaAlts, poll, graceChecks } =
+      await this.processMediaForPosts(
+        [processedFirstPost],
+        accessToken,
+        id,
+        type
+      );
 
     return [
       {
@@ -903,6 +937,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
             ? { pdfTitle: firstPost.settings?.carousel_name || 'slides' }
             : {}),
           mediaIds: (mediaUploads[processedFirstPost.id] || []).filter(Boolean),
+          ...(Object.keys(mediaAlts).length ? { mediaAlts } : {}),
           poll,
           graceChecks,
         } as LinkedinPendingData,
@@ -1052,7 +1087,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       (pendingData.mediaIds || []).filter(Boolean),
       pendingData.postType,
       pendingData.isPdf,
-      pendingData.pdfTitle
+      pendingData.pdfTitle,
+      pendingData.mediaAlts
     );
 
     return {
@@ -1070,6 +1106,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     accessToken: string,
     postDetails: PostDetails<LinkedinDto>[],
     integration: Integration,
+    progress?: (response: PostResponse) => Promise<unknown> | unknown,
     type = 'personal' as 'company' | 'personal'
   ): Promise<PostResponse[]> {
     const [response] = await this.postPending(

@@ -272,7 +272,9 @@ export const CalendarWeekProvider: FC<{
       refreshInterval: 3600000,
       refreshWhenOffline: false,
       refreshWhenHidden: false,
-      revalidateOnFocus: false,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+      focusThrottleInterval: 5000,
     }
   );
 
@@ -288,7 +290,9 @@ export const CalendarWeekProvider: FC<{
       refreshInterval: 3600000,
       refreshWhenOffline: false,
       refreshWhenHidden: false,
-      revalidateOnFocus: false,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+      focusThrottleInterval: 5000,
     }
   );
 

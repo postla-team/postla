@@ -2,6 +2,17 @@ import { TemporalModule } from 'nestjs-temporal-core';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { emailQueues } from '@gitroom/nestjs-libraries/temporal/email.queues';
 
+function parseActiveProviders(): Set<string> | null {
+  const raw = process.env.POSTIZ_ACTIVE_PROVIDERS;
+  if (!raw || !raw.trim()) return null;
+  return new Set(
+    raw
+      .split(',')
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
 export const getTemporalModule = (
   isWorkers: boolean,
   path?: string,
@@ -24,6 +35,10 @@ export const getTemporalModule = (
     Number(process.env.WORKER_CONCURRENCY_DIVIDER) || 1
   );
 
+  // Providers this server should run workers for (comma-separated).
+  // Unset => all providers (backwards-compatible default).
+  const activeProviders = parseActiveProviders();
+
   return TemporalModule.register({
     isGlobal: true,
     connection: {
@@ -38,6 +53,7 @@ export const getTemporalModule = (
     logLevel: 'error',
     ...(isWorkers
       ? {
+          allowConnectionFailure: false,
           workers: [
             ...[
               { identifier: 'main', maxConcurrentJob: undefined },
@@ -48,7 +64,13 @@ export const getTemporalModule = (
                 integration,
                 taskQueue: integration.identifier.split('-')[0],
               }))
-              .filter(({ taskQueue }) => !excludeQueues.includes(taskQueue))
+              .filter(
+                ({ taskQueue }) =>
+                  !excludeQueues.includes(taskQueue) &&
+                  (taskQueue === 'main' ||
+                    activeProviders === null ||
+                    activeProviders.has(taskQueue))
+              )
               .map(({ integration, taskQueue }) => {
                 // Split the per-provider cap across the servers sharing this
                 // queue. Floor (never below 1) so the global total never exceeds

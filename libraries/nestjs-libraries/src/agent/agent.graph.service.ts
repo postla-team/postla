@@ -345,10 +345,20 @@ export class AgentGraphService {
       (state.content || []).map(async (p) => {
         if (p.image) {
           const name = p.image.split('/').pop()!;
+          let originalName: string | undefined;
+          if (!p.image.startsWith('data:')) {
+            try {
+              originalName =
+                new URL(p.image).pathname.split('/').pop() || undefined;
+            } catch {
+              originalName = p.image.split('?')[0].split('/').pop() || undefined;
+            }
+          }
           const uploadWithId = await this._mediaService.saveFile(
             state.orgId,
             name,
-            p.image
+            p.image,
+            originalName
           );
 
           return {

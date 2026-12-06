@@ -6,6 +6,7 @@ import {
   pricing,
   PricingInnerInterface,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { setCurrentUserEmail } from '@gitroom/frontend/components/early-access/early-access.modal';
 export const UserContext = createContext<
   | undefined
   | (User & {
@@ -14,7 +15,11 @@ export const UserContext = createContext<
       publicApi: string;
       role: 'USER' | 'ADMIN' | 'SUPERADMIN';
       totalChannels: number;
+      monthlyPostsUsed?: number;
       isLifetime?: boolean;
+      hasStripeCustomer?: boolean;
+      adminGrantedSubscription?: boolean;
+      hasAiProvider?: boolean;
       impersonate: boolean;
       allowTrial: boolean;
       isTrailing: boolean;
@@ -28,9 +33,11 @@ export const ContextWrapper: FC<{
     role: 'USER' | 'ADMIN' | 'SUPERADMIN';
     publicApi: string;
     totalChannels: number;
+    monthlyPostsUsed?: number;
   };
   children: ReactNode;
 }> = ({ user, children }) => {
+  setCurrentUserEmail(user?.email);
   const values = user
     ? {
         ...user,

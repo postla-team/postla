@@ -105,7 +105,7 @@ interface StoreState {
   setAllIntegrations: (integrations: Integrations[]) => void;
   setCurrent: (current: string) => void;
   addOrRemoveSelectedIntegration: (
-    integration: Integrations,
+    integration: Integrations | undefined,
     settings: any
   ) => void;
   reset: () => void;
@@ -116,6 +116,7 @@ interface StoreState {
   setHide: (hide: boolean) => void;
   setDate: (date: dayjs.Dayjs) => void;
   setChannelDate: (integrationId: string, date: dayjs.Dayjs) => void;
+  clearChannelDate: (integrationId: string) => void;
   setRepeater: (repeater: number) => void;
   setTags: (tags: { label: string; value: string }[]) => void;
   setIsCreateSet: (isCreateSet: boolean) => void;
@@ -135,8 +136,9 @@ interface StoreState {
   setEditor: (editor: 'none' | 'normal' | 'markdown' | 'html') => void;
   setInlineImages: (inlineImages: boolean) => void;
   setLoaded?: (loaded: boolean) => void;
-  setChars: (id: string, chars: number) => void;
+  setChars: (id: string, chars: number, charsWithMedia?: number) => void;
   chars: Record<string, number>;
+  charsWithMedia: Record<string, number>;
   setComments: (comments: boolean | 'no-media') => void;
 }
 
@@ -162,6 +164,7 @@ const initialState = {
   global: [] as Values[],
   internal: [] as Internal[],
   chars: {},
+  charsWithMedia: {},
 };
 
 export const useLaunchStore = create<StoreState>()((set) => ({
@@ -171,9 +174,13 @@ export const useLaunchStore = create<StoreState>()((set) => ({
       current: current,
     })),
   addOrRemoveSelectedIntegration: (
-    integration: Integrations,
+    integration: Integrations | undefined,
     settings: any
   ) => {
+    if (!integration) {
+      return;
+    }
+
     set((state) => {
       const existing = state.selectedIntegrations.find(
         (i) => i.integration.id === integration.id
@@ -232,13 +239,17 @@ export const useLaunchStore = create<StoreState>()((set) => ({
       );
 
       if (integrationIndex === -1) {
+        const selectedIntegration = state.selectedIntegrations.find(
+          (i) => i.integration?.id === integrationId
+        );
+        if (!selectedIntegration) {
+          return {};
+        }
         return {
           internal: [
             ...state.internal,
             {
-              integration: state.selectedIntegrations.find(
-                (i) => i.integration.id === integrationId
-              )!.integration,
+              integration: selectedIntegration.integration,
               integrationValue: value,
             },
           ],
@@ -309,7 +320,7 @@ export const useLaunchStore = create<StoreState>()((set) => ({
   addRemoveInternal: (integrationId: string) =>
     set((state) => {
       const integration = state.selectedIntegrations.find(
-        (i) => i.integration.id === integrationId
+        (i) => i.integration?.id === integrationId
       );
       const findIntegrationIndex = state.internal.findIndex(
         (i) => i.integration.id === integrationId
@@ -321,6 +332,10 @@ export const useLaunchStore = create<StoreState>()((set) => ({
             (i) => i.integration.id !== integrationId
           ),
         };
+      }
+
+      if (!integration) {
+        return {};
       }
 
       return {
@@ -548,6 +563,11 @@ export const useLaunchStore = create<StoreState>()((set) => ({
         [integrationId]: date,
       },
     })),
+  clearChannelDate: (integrationId: string) =>
+    set((state) => {
+      const { [integrationId]: _removed, ...rest } = state.channelDates;
+      return { channelDates: rest };
+    }),
   setRepeater: (repeater: number) =>
     set((state) => ({
       repeater,
@@ -640,11 +660,15 @@ export const useLaunchStore = create<StoreState>()((set) => ({
     set((state) => ({
       loaded,
     })),
-  setChars: (id: string, chars: number) =>
+  setChars: (id: string, chars: number, charsWithMedia?: number) =>
     set((state) => ({
       chars: {
         ...state.chars,
         [id]: chars,
+      },
+      charsWithMedia: {
+        ...state.charsWithMedia,
+        [id]: charsWithMedia ?? chars,
       },
     })),
   setComments: (comments: boolean | 'no-media') =>

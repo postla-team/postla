@@ -8,6 +8,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
+import { safeStringify } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 @Injectable()
 export class RefreshIntegrationService {
@@ -17,12 +18,21 @@ export class RefreshIntegrationService {
     private _integrationService: IntegrationService,
     private _temporalService: TemporalService
   ) {}
-  async refresh(integration: Integration, cause = ''): Promise<false | AuthTokenDetails> {
+  async refresh(
+    integration: Integration,
+    cause = '',
+    tolerateUnknownErrors = false
+  ): Promise<false | AuthTokenDetails> {
     const socialProvider = this._integrationManager.getSocialIntegration(
       integration.providerIdentifier
     );
 
-    const refresh = await this.refreshProcess(integration, socialProvider, cause);
+    const refresh = await this.refreshProcess(
+      integration,
+      socialProvider,
+      cause,
+      tolerateUnknownErrors
+    );
 
     if (!refresh) {
       return false as const;
@@ -44,7 +54,7 @@ export class RefreshIntegrationService {
       refresh.refreshToken,
       refresh.expiresIn,
       undefined,
-      false,
+      integration.inBetweenSteps,
       undefined,
       undefined,
       undefined,
@@ -83,7 +93,8 @@ export class RefreshIntegrationService {
   private async refreshProcess(
     integration: Integration,
     socialProvider: SocialProvider,
-    cause = ''
+    cause = '',
+    tolerateUnknownErrors = false
   ): Promise<AuthTokenDetails | false> {
     let refreshError: any = undefined;
     const refresh: false | AuthTokenDetails = await socialProvider
@@ -137,35 +148,38 @@ export class RefreshIntegrationService {
         }
       }
 
+      // Log a summary, not the raw error: a failed token request can carry the
+      // request body (client secret, refresh token) on the error object.
       console.error(
-        `Could not refresh ${integration.providerIdentifier} integration ${integration.id}`,
-        refreshError?.response?.data ||
-          refreshError?.message ||
-          refreshError ||
-          'no access token returned'
+        `Refresh failed for ${integration.providerIdentifier} (${integration.id}):`,
+        refreshError
+          ? `message=${refreshError?.message || ''} status=${
+              refreshError?.status || refreshError?.response?.status || 0
+            } response=${safeStringify(
+              refreshError?.details?.[0]?.json ??
+                refreshError?.response?.data ??
+                ''
+            )}`
+          : 'no access token returned'
       );
 
-      // informAboutRefreshError (with the failure cause) already notifies
-      // the user, and refreshNeeded sets the same flag disconnectChannel
-      // would — calling disconnectChannel here sent a second, cause-less
-      // copy of the same email for every failed refresh.
-      // A channel that is already flagged keeps failing on every later
-      // refresh attempt (e.g. hourly analytics polling of an expired token),
-      // so only the attempt that flagged it notifies.
-      const flagged = await this._integrationService.refreshNeeded(
-        integration.organizationId,
-        integration.id
-      );
-
-      if (flagged) {
-        await this._integrationService.informAboutRefreshError(
-          integration.organizationId,
-          integration,
-          socialProvider.refreshErrorMessage?.(refreshError) || cause
+      if (refreshError && tolerateUnknownErrors) {
+        const handle = socialProvider.handleErrors?.(
+          `${refreshError?.message || ''} ${safeStringify(refreshError)}`,
+          refreshError?.status || refreshError?.response?.status || 0
         );
+
+        if (handle?.type !== 'refresh-token') {
+          return false;
+        }
       }
 
-      return false;
+      return this.markRefreshFailed(
+        integration,
+        socialProvider,
+        cause,
+        refreshError
+      );
     }
 
     if (
@@ -187,12 +201,41 @@ export class RefreshIntegrationService {
         `Could not reconnect ${integration.providerIdentifier} integration ${integration.id} after a successful token refresh`,
         err?.response?.data || err?.message || err
       );
-      throw err;
+      return this.markRefreshFailed(integration, socialProvider, cause, err);
     }
 
     return {
       ...refresh,
       ...reConnect,
     };
+  }
+
+  private async markRefreshFailed(
+    integration: Integration,
+    socialProvider: SocialProvider,
+    cause: string,
+    refreshError?: any
+  ): Promise<false> {
+    // informAboutRefreshError (with the failure cause) already notifies
+    // the user, and refreshNeeded sets the same flag disconnectChannel
+    // would — calling disconnectChannel here sent a second, cause-less
+    // copy of the same email for every failed refresh.
+    // A channel that is already flagged keeps failing on every later
+    // refresh attempt (e.g. hourly analytics polling of an expired token),
+    // so only the attempt that flagged it notifies.
+    const flagged = await this._integrationService.refreshNeeded(
+      integration.organizationId,
+      integration.id
+    );
+
+    if (flagged) {
+      await this._integrationService.informAboutRefreshError(
+        integration.organizationId,
+        integration,
+        socialProvider.refreshErrorMessage?.(refreshError) || cause
+      );
+    }
+
+    return false as const;
   }
 }

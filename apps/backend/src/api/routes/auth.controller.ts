@@ -85,6 +85,12 @@ export class AuthController {
         pixel
       );
 
+      this._authService.consumeOrgInviteCookie(
+        req?.cookies?.org,
+        getOrgFromCookie,
+        response
+      );
+
       const activationRequired =
         body.provider === 'LOCAL' && this._emailService.hasProvider();
 
@@ -158,6 +164,12 @@ export class AuthController {
         ip,
         userAgent,
         getOrgFromCookie
+      );
+
+      this._authService.consumeOrgInviteCookie(
+        req?.cookies?.org,
+        getOrgFromCookie,
+        response
       );
 
       response.cookie('auth', jwt, {
@@ -388,6 +400,12 @@ export class AuthController {
     if (token) {
       return response.json({ token });
     }
+
+    this._authService.consumeOrgInviteCookie(
+      req?.cookies?.org,
+      getOrgFromCookie,
+      response
+    );
 
     response.cookie('auth', jwt, {
       domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),

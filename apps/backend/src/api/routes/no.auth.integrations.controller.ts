@@ -76,7 +76,10 @@ export class NoAuthIntegrationsController {
 
     const organization = await ioRedis.get(`organization:${body.state}`);
     if (!organization) {
-      throw new Error('Organization not found');
+      throw new HttpException(
+        'This connection link expired or was already used, please connect the channel again',
+        400
+      );
     }
 
     const org = await this._organizationService.getOrgById(organization);
@@ -175,6 +178,10 @@ export class NoAuthIntegrationsController {
         return res(auth);
       } catch (err) {
         if (err instanceof NotEnoughScopes) {
+          console.error(
+            `OAuth connection failed for ${integration}:`,
+            err.message
+          );
           return res({
             error: err.message,
             accessToken: '',
@@ -204,6 +211,7 @@ export class NoAuthIntegrationsController {
     }
 
     if (!id) {
+      console.error(`OAuth connection returned empty id for ${integration}`);
       throw new NotEnoughScopes('Invalid API key');
     }
 
@@ -227,10 +235,21 @@ export class NoAuthIntegrationsController {
       throw new HttpException('', 412);
     }
 
-    // Fetch pages if this is a two-step provider and not a refresh. Runs before
+    const refreshRow = refresh
+      ? await this._integrationService.getIntegrationByInternalId(
+          org.id,
+          String(refresh)
+        )
+      : null;
+
+    // Fetch pages if this is a two-step provider and not a refresh, or a
+    // refresh of a channel that never finished picking its page. Runs before
     // the channel is saved, so a failed fetch never leaves a channel behind
     let pages: any[] = [];
-    if (integrationProvider.isBetweenSteps && !refresh) {
+    if (
+      integrationProvider.isBetweenSteps &&
+      (!refresh || refreshRow?.inBetweenSteps)
+    ) {
       try {
         // Check which method the provider uses (pages or companies)
         const fetchMethod =
@@ -294,7 +313,7 @@ export class NoAuthIntegrationsController {
       );
       if (!ability.can(AuthorizationActions.Create, Sections.CHANNEL)) {
         throw new NotEnoughScopes(
-          'This Postiz workspace reached the channel limit of its plan, it has to be upgraded before another channel can be added'
+          'This Postla workspace reached the channel limit of its plan, it has to be upgraded before another channel can be added'
         );
       }
     }
@@ -313,8 +332,8 @@ export class NoAuthIntegrationsController {
         refreshToken,
         expiresIn,
         username,
-        refresh ? false : integrationProvider.isBetweenSteps,
-        body.refresh,
+        refresh ? !!refreshRow?.inBetweenSteps : integrationProvider.isBetweenSteps,
+        refresh || body.refresh,
         +body.timezone,
         details
           ? AuthService.fixedEncryption(details)

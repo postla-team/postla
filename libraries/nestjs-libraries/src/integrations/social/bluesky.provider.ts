@@ -462,6 +462,171 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     return { embed, images };
   }
 
+  private decodeHtmlEntities(value: string): string {
+    return value
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&#x27;/gi, "'")
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private extractMetaTag(html: string, key: string): string | undefined {
+    const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const keyRe = new RegExp(
+      `(?:property|name)\\s*=\\s*(?:"${escapedKey}"|'${escapedKey}')`,
+      'i'
+    );
+    for (const tag of metaTags) {
+      if (!keyRe.test(tag)) {
+        continue;
+      }
+      const contentMatch =
+        tag.match(/content\s*=\s*"([^"]*)"/i) ||
+        tag.match(/content\s*=\s*'([^']*)'/i);
+      if (contentMatch?.[1]) {
+        const cleaned = this.decodeHtmlEntities(contentMatch[1]);
+        if (cleaned) {
+          return cleaned;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private async buildExternalLinkEmbed(
+    agent: BskyAgent,
+    url: string
+  ): Promise<any | null> {
+    try {
+      if (!(await isSafePublicHttpsUrl(url))) {
+        return null;
+      }
+
+      const res = await getSsrfSafeFetch()(url, {
+        signal: AbortSignal.timeout(5000),
+        headers: {
+          'user-agent': 'PostlaBot/1.0 (+https://usepostla.com)',
+          accept: 'text/html,application/xhtml+xml',
+        },
+        redirect: 'follow',
+      });
+
+      if (!res.ok) {
+        return null;
+      }
+
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('text/html')) {
+        return null;
+      }
+
+      const contentLengthHeader = res.headers.get('content-length');
+      if (contentLengthHeader && Number(contentLengthHeader) > 2_000_000) {
+        return null;
+      }
+
+      let html = '';
+      const maxBytes = 256 * 1024;
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          while (total < maxBytes) {
+            const { done, value } = await reader.read();
+            if (done || !value) {
+              break;
+            }
+            const remaining = maxBytes - total;
+            chunks.push(
+              value.byteLength > remaining
+                ? value.subarray(0, remaining)
+                : value
+            );
+            total += Math.min(value.byteLength, remaining);
+            if (total >= maxBytes) {
+              reader.cancel().catch(() => undefined);
+              break;
+            }
+          }
+        } catch {
+          reader.cancel().catch(() => undefined);
+        }
+        html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString(
+          'utf8'
+        );
+      } else {
+        html = (await res.text()).slice(0, maxBytes);
+      }
+
+      const htmlTitleMatch = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+      const fallbackTitle = htmlTitleMatch?.[1]
+        ? this.decodeHtmlEntities(htmlTitleMatch[1])
+        : undefined;
+
+      const title =
+        this.extractMetaTag(html, 'og:title') ||
+        this.extractMetaTag(html, 'twitter:title') ||
+        fallbackTitle;
+
+      if (!title) {
+        return null;
+      }
+
+      const description =
+        this.extractMetaTag(html, 'og:description') ||
+        this.extractMetaTag(html, 'twitter:description') ||
+        this.extractMetaTag(html, 'description') ||
+        '';
+
+      const rawOgImage =
+        this.extractMetaTag(html, 'og:image') ||
+        this.extractMetaTag(html, 'twitter:image');
+
+      let thumb: BlobRef | undefined;
+      if (rawOgImage) {
+        try {
+          const resolvedImageUrl = new URL(rawOgImage, url).toString();
+          if (await isSafePublicHttpsUrl(resolvedImageUrl)) {
+            const { buffer } = await reduceImageBySize(resolvedImageUrl, 976);
+            let jpegBuffer = await sharp(buffer)
+              .jpeg({ quality: 82 })
+              .toBuffer();
+            if (jpegBuffer.byteLength > 976 * 1024) {
+              jpegBuffer = await sharp(jpegBuffer)
+                .resize({ width: 800, withoutEnlargement: true })
+                .jpeg({ quality: 75 })
+                .toBuffer();
+            }
+            const uploaded = await agent.uploadBlob(
+              new Blob([jpegBuffer], { type: 'image/jpeg' })
+            );
+            thumb = uploaded.data.blob;
+          }
+        } catch {
+          // Thumbnail preview is optional; keep card without thumb on error
+        }
+      }
+
+      return {
+        $type: 'app.bsky.embed.external',
+        external: {
+          uri: url,
+          title: title.slice(0, 300),
+          description: description.slice(0, 1000),
+          ...(thumb ? { thumb } : {}),
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async postPending(
     id: string,
     accessToken: string,
@@ -632,6 +797,25 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       });
 
       await rt.detectFacets(agent);
+
+      if (Object.keys(embed).length === 0) {
+        const linkFeature = rt.facets
+          ?.flatMap((facet) => facet.features || [])
+          .find(
+            (feature: any) =>
+              feature?.$type === 'app.bsky.richtext.facet#link' &&
+              typeof feature.uri === 'string'
+          ) as { uri: string } | undefined;
+        if (linkFeature?.uri) {
+          const externalEmbed = await this.buildExternalLinkEmbed(
+            agent,
+            linkFeature.uri
+          );
+          if (externalEmbed) {
+            embed = externalEmbed;
+          }
+        }
+      }
     } catch (err) {
       // Explicit verdicts keep their meaning: a failed video job fails the
       // post, an invalid login goes through the refresh-token flow.

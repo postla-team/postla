@@ -4,12 +4,15 @@ import { Button } from '@gitroom/react/form/button';
 import React, { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PostComment } from '@gitroom/frontend/components/new-launch/providers/high.order.provider';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+
 export const AddPostButton: FC<{
   onClick: () => void;
   num: number;
   postComment: PostComment;
+  locked?: boolean;
 }> = (props) => {
-  const { onClick, num } = props;
+  const { onClick, num, locked } = props;
   const t = useT();
 
   return (
@@ -35,14 +38,17 @@ export const AddPostButton: FC<{
             />
           </svg>
         </div>
-        <div className="!text-white mobile:hidden">
-          {t(
-            ...(props.postComment === PostComment.ALL
-              ? ['add_comment_or_post', 'Add comment or post']
-              : props.postComment === PostComment.POST
-              ? ['add_post', 'Add post']
-              : ['add_comment', 'Add comment'])
-          )}
+        <div className="!text-white mobile:hidden flex items-center gap-[6px]">
+          <span>
+            {t(
+              ...(props.postComment === PostComment.ALL
+                ? ['add_comment_or_post', 'Add comment or post']
+                : props.postComment === PostComment.POST
+                ? ['add_post', 'Add post']
+                : ['add_comment', 'Add comment'])
+            )}
+          </span>
+          {locked && <ProBadge />}
         </div>
       </div>
     </div>

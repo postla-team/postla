@@ -314,4 +314,18 @@ export class UsersRepository {
       },
     });
   }
+
+  updateLastOnline(userId: string) {
+    return this._user.model.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        lastOnline: new Date(),
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
 }

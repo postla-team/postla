@@ -51,7 +51,8 @@ export class InstagramProvider
   multiAdd = true;
   pageRequiredToPost = true;
   noRefreshBeforeCall = true;
-  toolTip = 'Instagram must be business and connected to a Facebook page';
+  toolTip =
+    'Your Facebook page selection is shared across all your Meta channels, check all relevant pages\nInstagram must be business and connected to a Facebook page, check this page too';
   scopes = [
     'instagram_basic',
     'pages_show_list',
@@ -192,7 +193,8 @@ export class InstagramProvider
     if (body.indexOf('2207003') > -1) {
       return {
         type: 'bad-body' as const,
-        value: 'Timeout downloading media, please try again',
+        value:
+          "Meta's servers timed out trying to download your media URL. Check that your server/CDN is publicly reachable and responds quickly, then try again.",
       };
     }
 
@@ -377,11 +379,35 @@ export class InstagramProvider
       };
     }
 
-    if (body.indexOf('190,') > -1) {
+    if (body.indexOf("before impersonating a user's page") > -1) {
       return {
         type: 'bad-body' as const,
         value:
-          'The account is missing some permissions to perform this action, please re-add the account and allow all permissions',
+          'Facebook rejected the post because your account is missing permissions on this Page. Make sure your Facebook account has full content access to the Page, then reconnect the channel.',
+      };
+    }
+
+    if (body.indexOf('belongs to a Page that is not accessible') > -1) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'The Facebook Page linked to this Instagram account is not accessible to your Facebook account (unpublished, restricted, or your access was removed). Restore your access to the Page on Facebook, then reconnect the channel.',
+      };
+    }
+
+    if (body.indexOf('in order to impersonate it') > -1) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'Facebook rejected the post because your account is not an admin, editor or moderator of this Page (or the Page requires two-factor authentication on your Facebook account). Restore your role on the Page, then reconnect the channel.',
+      };
+    }
+
+    if (/"code":\s*190\b/.test(body) || body.indexOf('190,') > -1) {
+      return {
+        type: 'refresh-token' as const,
+        value:
+          'The Instagram access token is invalid, please reconnect the channel',
       };
     }
 
@@ -523,9 +549,7 @@ export class InstagramProvider
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           `?client_id=${process.env.FACEBOOK_APP_ID}` +
           `&redirect_uri=${encodeURIComponent(
-            `${process.env.FRONTEND_URL}/integrations/social/instagram${
-              params.refresh ? `?refresh=${params.refresh}` : ''
-            }`
+            `${process.env.FRONTEND_URL}/integrations/social/instagram`
           )}` +
           `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
           `&code=${params.code}`
@@ -564,7 +588,6 @@ export class InstagramProvider
       name,
       accessToken: access_token,
       refreshToken: access_token,
-      expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
       picture: picture?.data?.url || '',
       username: '',
       scopes: permissions,
@@ -595,7 +618,7 @@ export class InstagramProvider
 
     // Fetch pages the user explicitly shared during the OAuth dialog
     await fetchPaginated(
-      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,instagram_business_account,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,instagram_business_account,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
     // Also fetch pages via Business Manager API to discover pages
@@ -611,7 +634,7 @@ export class InstagramProvider
           for (const business of bizResponse.data) {
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,instagram_business_account,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,instagram_business_account,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -619,7 +642,7 @@ export class InstagramProvider
 
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,instagram_business_account,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,instagram_business_account,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -638,7 +661,11 @@ export class InstagramProvider
         .map(async (p: any) => {
           return {
             pageId: p.id,
-            disabledReason: !p.access_token ? 'not_granted' : undefined,
+            disabledReason: !p.access_token
+              ? 'not_granted'
+              : p.tasks && !p.tasks.includes('CREATE_CONTENT')
+              ? 'no_publish_permission'
+              : undefined,
             ...(await (
               await fetch(
                 `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${p.instagram_business_account.id}?fields=name,profile_picture_url&access_token=${accessToken}`
@@ -784,15 +811,16 @@ export class InstagramProvider
     type: string,
     integration: Integration
   ): Promise<string> {
+    const fallback = `https://www.instagram.com/${integration.profile || ''}`;
     try {
       const { permalink } = await (
         await this.fetch(
           `https://${type}/${META_GRAPH_API_VERSION}/${mediaId}?fields=permalink&access_token=${checkToken}`
         )
       ).json();
-      return permalink;
+      return permalink || fallback;
     } catch (err) {
-      return `https://www.instagram.com/${integration.profile}`;
+      return fallback;
     }
   }
 
@@ -819,7 +847,7 @@ export class InstagramProvider
     const isTrialReel = this.assetBoolean(firstPost.settings.is_trial_reel);
     const madeWithAi = this.assetBoolean(firstPost.settings.made_with_ai);
     const medias = await Promise.all(
-      firstPost?.media?.map(async (m) => {
+      firstPost?.media?.map(async (m, idx) => {
         const caption =
           firstPost.media?.length === 1
             ? `&caption=${encodeURIComponent(firstPost.message)}`
@@ -897,14 +925,40 @@ export class InstagramProvider
               )}`
             : ``;
 
-        const { id: photoId } = await (
-          await this.fetch(
-            `https://${type}/${META_GRAPH_API_VERSION}/${id}/media?${mediaType}${altText}${isCarousel}${itemCollaborators}${itemAiGenerated}${trialParams}${audioConfiguration}&access_token=${accessToken}${caption}`,
-            {
-              method: 'POST',
-            }
-          )
-        ).json();
+        // share_to_feed is only supported for Reels (single video, not a story),
+        // and only sent when the user explicitly turned it off (Meta defaults to true)
+        const shareToFeed =
+          typeof firstPost?.settings?.share_to_feed !== 'undefined' &&
+          firstPost?.settings?.share_to_feed !== null &&
+          !this.assetBoolean(firstPost.settings.share_to_feed) &&
+          !isStory &&
+          firstPost?.media?.length === 1 &&
+          hasExtension(m.path, 'mp4')
+            ? `&share_to_feed=false`
+            : ``;
+
+        let photoId: string;
+        try {
+          ({ id: photoId } = await (
+            await this.fetch(
+              `https://${type}/${META_GRAPH_API_VERSION}/${id}/media?${mediaType}${altText}${isCarousel}${itemCollaborators}${itemAiGenerated}${trialParams}${audioConfiguration}${shareToFeed}&access_token=${accessToken}${caption}`,
+              {
+                method: 'POST',
+              }
+            )
+          ).json());
+        } catch (err) {
+          if (err instanceof BadBody && /timed out/i.test(err.message)) {
+            const label = m.path.split('?')[0].split('/').pop() || m.path;
+            throw new BadBody(
+              this.identifier,
+              JSON.stringify({ index: idx, media: label }),
+              '{}',
+              `Media #${idx + 1} (${label}): ${err.message}`
+            );
+          }
+          throw err;
+        }
 
         return photoId;
       }) || []
@@ -955,8 +1009,8 @@ export class InstagramProvider
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
-    const [accessToken, userToken] = token.split('___');
-    const checkToken = userToken || accessToken;
+    const [accessToken] = token.split('___');
+    const checkToken = accessToken;
 
     // the carousel container was already created: wait for it
     if (pendingData.carouselId) {
@@ -1023,8 +1077,8 @@ export class InstagramProvider
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
-    const [accessToken, userToken] = token.split('___');
-    const checkToken = userToken || accessToken;
+    const [accessToken] = token.split('___');
+    const checkToken = accessToken;
     const igId = integration.internalId;
 
     if (pendingData.postType === 'stories') {
@@ -1150,6 +1204,7 @@ export class InstagramProvider
     token: string,
     postDetails: PostDetails<InstagramDto>[],
     integration: Integration,
+    progress?: (response: PostResponse) => Promise<unknown> | unknown,
     type = 'graph.facebook.com'
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
@@ -1192,14 +1247,14 @@ export class InstagramProvider
           : check;
 
       if (result.status === 'completed') {
-        return [
-          {
-            id: firstPost.id,
-            postId: result.postId,
-            releaseURL: result.releaseURL,
-            status: 'success',
-          },
-        ];
+        const responseItem: PostResponse = {
+          id: firstPost.id,
+          postId: result.postId,
+          releaseURL: result.releaseURL,
+          status: 'success',
+        };
+        await progress?.(responseItem);
+        return [responseItem];
       }
 
       pendingData = result.pendingData;
@@ -1216,7 +1271,7 @@ export class InstagramProvider
     integration: Integration,
     type = 'graph.facebook.com'
   ): Promise<PostResponse[]> {
-    const [accessToken, userToken] = token.split('___');
+    const [accessToken] = token.split('___');
     const [commentPost] = postDetails;
 
     const { id: commentId } = await (
@@ -1231,13 +1286,12 @@ export class InstagramProvider
     ).json();
 
     // Get the permalink from the parent post
-    const { permalink } = await (
-      await this.fetch(
-        `https://${type}/${META_GRAPH_API_VERSION}/${postId}?fields=permalink&access_token=${
-          userToken || accessToken
-        }`
-      )
-    ).json();
+    const permalink = await this.igPermalink(
+      postId,
+      accessToken,
+      type,
+      integration
+    );
 
     return [
       {

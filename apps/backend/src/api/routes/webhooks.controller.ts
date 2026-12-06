@@ -57,17 +57,45 @@ export class WebhookController {
   @Post('/send')
   async sendWebhook(@Body() body: any, @Query() query: OnlyURL) {
     try {
-      await fetch(query.url, {
+      const isDiscordWebhook =
+        /^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\//i.test(
+          query.url
+        );
+      const payload =
+        isDiscordWebhook &&
+        (!body ||
+          Array.isArray(body) ||
+          (!body.content && !body.embeds))
+          ? {
+              content: `Postla test webhook (${
+                Array.isArray(body) ? `${body.length} sample posts` : 'test'
+              })`,
+            }
+          : body;
+
+      const response = await fetch(query.url, {
         method: 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
         headers: { 'Content-Type': 'application/json' },
         // @ts-ignore — undici option, not in lib.dom fetch types
         dispatcher: getSsrfSafeDispatcher(),
       });
-    } catch (err) {
-      /** sent **/
-    }
 
-    return { send: true };
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '');
+        return {
+          send: false,
+          status: response.status,
+          error: errorText.slice(0, 300) || response.statusText,
+        };
+      }
+
+      return { send: true, status: response.status };
+    } catch (err: any) {
+      return {
+        send: false,
+        error: err?.message || 'Failed to send test webhook',
+      };
+    }
   }
 }

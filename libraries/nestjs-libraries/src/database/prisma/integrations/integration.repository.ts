@@ -1055,6 +1055,31 @@ export class IntegrationRepository {
     });
   }
 
+  findExistingPicture(org: string, internalId: string, provider: string) {
+    return this._integration.model.integration.findFirst({
+      where: {
+        organizationId: org,
+        internalId,
+        providerIdentifier: provider,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        picture: true,
+      },
+    });
+  }
+
+  countActiveIntegrationsByPicture(picture: string, excludeId?: string) {
+    return this._integration.model.integration.count({
+      where: {
+        picture,
+        deletedAt: null,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+  }
+
   deleteChannel(org: string, id: string) {
     return this._integration.model.integration.update({
       select: {

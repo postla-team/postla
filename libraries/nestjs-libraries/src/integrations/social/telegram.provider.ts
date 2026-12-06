@@ -16,6 +16,7 @@ import mime from 'mime';
 import TelegramBot from 'node-telegram-bot-api';
 import { Integration } from '@prisma/client';
 import striptags from 'striptags';
+import { TelegramDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/telegram.dto';
 
 const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 // Added to support local storage posting
@@ -30,8 +31,9 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   isWeb3 = true;
   scopes = [] as string[];
   editor = 'html' as const;
-  maxLength() {
-    return 4096;
+  dto = TelegramDto;
+  maxLength(additionalSettings?: any, settings?: any, hasMedia?: boolean) {
+    return hasMedia ? 1024 : 4096;
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
@@ -232,11 +234,25 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
   ): Promise<number | null> {
     let messageId: number | null = null;
     const mediaFiles = message.media || [];
-    const text = striptags(message.message || '', ['u', 'strong', 'p', 'br'])
+    const text = striptags(message.message || '', [
+      'u',
+      'strong',
+      'p',
+      'br',
+      'tg-spoiler',
+    ])
       .replace(/<strong>/g, '<b>')
       .replace(/<\/strong>/g, '</b>')
       .replace(/<p>(.*?)<\/p>/g, '$1\n')
       .replace(/<br[^>]*>/gi, '\n');
+
+    const hasSpoiler = this.assetBoolean(message.settings?.has_spoiler);
+    const protectContent = this.assetBoolean(
+      message.settings?.protect_content
+    );
+    const showCaptionAboveMedia = this.assetBoolean(
+      message.settings?.show_caption_above_media
+    );
 
     const processedMedia = this.processMedia(mediaFiles);
 
@@ -244,18 +260,28 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     if (processedMedia.length === 0) {
       const response = await telegramBot.sendMessage(accessToken, text, {
         parse_mode: 'HTML',
+        ...(protectContent ? { protect_content: true } : {}),
         ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
-      });
+      } as any);
       messageId = response.message_id;
     }
     // if there's only one media, bot sends the media with the text message as caption
     else if (processedMedia.length === 1) {
       const media = processedMedia[0];
+      const supportsSpoilerAndCaptionPosition =
+        media.type === 'photo' || media.type === 'video';
       const options = {
         caption: text,
         parse_mode: 'HTML' as const,
+        ...(protectContent ? { protect_content: true } : {}),
+        ...(supportsSpoilerAndCaptionPosition && hasSpoiler
+          ? { has_spoiler: true }
+          : {}),
+        ...(supportsSpoilerAndCaptionPosition && showCaptionAboveMedia
+          ? { show_caption_above_media: true }
+          : {}),
         ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
-      };
+      } as any;
       const response =
         media.type === 'video'
           ? await telegramBot.sendVideo(
@@ -283,21 +309,35 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
     else {
       const mediaGroups = this.chunkMedia(processedMedia, 10);
       for (let i = 0; i < mediaGroups.length; i++) {
-        const mediaGroup = mediaGroups[i].map((m, index) => ({
-          type: m.type === 'document' ? 'document' : m.type, // Documents are not allowed in media groups
-          media: m.media,
-          caption: i === 0 && index === 0 ? text : undefined,
-          parse_mode: 'HTML',
-        }));
+        const mediaGroup = mediaGroups[i].map((m, index) => {
+          const supportsSpoilerAndCaptionPosition =
+            m.type === 'photo' || m.type === 'video';
+          return {
+            type: m.type === 'document' ? 'document' : m.type, // Documents are not allowed in media groups
+            media: m.media,
+            caption: i === 0 && index === 0 ? text : undefined,
+            parse_mode: 'HTML',
+            ...(supportsSpoilerAndCaptionPosition && hasSpoiler
+              ? { has_spoiler: true }
+              : {}),
+            ...(supportsSpoilerAndCaptionPosition &&
+            showCaptionAboveMedia &&
+            i === 0 &&
+            index === 0
+              ? { show_caption_above_media: true }
+              : {}),
+          };
+        });
 
         const response = await telegramBot.sendMediaGroup(
           accessToken,
           mediaGroup as any[],
           {
+            ...(protectContent ? { protect_content: true } : {}),
             ...(replyToMessageId && i === 0
               ? { reply_to_message_id: replyToMessageId }
               : {}),
-          }
+          } as any
         );
         if (i === 0) {
           messageId = response[0].message_id;

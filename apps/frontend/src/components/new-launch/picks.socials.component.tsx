@@ -78,7 +78,7 @@ export const PicksSocialsComponent: FC<{
   toolTip?: boolean;
   list?: boolean;
 }> = ({ toolTip, list }) => {
-  const exising = useExistingData();
+  const existing = useExistingData();
 
   const {
     locked,
@@ -95,17 +95,17 @@ export const PicksSocialsComponent: FC<{
   );
 
   const availableIntegrations = integrations.filter((f) => {
-    if (exising.integration) {
+    if (existing.integration) {
       return (
-        f.id === exising.integration ||
-        !!exising.siblings?.some((sibling) => sibling.integration === f.id)
+        f.id === existing.integration ||
+        !!existing.siblings?.some((sibling) => sibling.integration === f.id)
       );
     }
     return !f.inBetweenSteps && !f.disabled;
   });
 
   const toggleIntegration = (integration: Integrations) => () => {
-    if (exising.integration) {
+    if (existing.integration) {
       return;
     }
     addOrRemoveSelectedIntegration(integration, {});

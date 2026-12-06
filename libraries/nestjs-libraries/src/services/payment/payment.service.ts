@@ -78,6 +78,10 @@ export class PaymentService {
       return this._paymentProviderManager.getDefaultProvider(platform).provider;
     }
 
+    if (subscription.provider === 'admin') {
+      return this._paymentProviderManager.getDefaultProvider(platform).provider;
+    }
+
     const current = this._paymentProviderManager.getProvider(
       subscription.provider
     );
@@ -126,6 +130,13 @@ export class PaymentService {
       );
 
     if (subscription) {
+      if (subscription.provider === 'admin') {
+        await this._subscriptionService.deleteSubscriptionByOrgId(
+          organizationId,
+          'admin'
+        );
+        return;
+      }
       return this._paymentProviderManager
         .getProvider(subscription.provider)
         .cancelAllSubscriptions(organizationId);

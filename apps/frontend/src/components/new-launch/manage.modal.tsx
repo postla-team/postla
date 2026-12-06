@@ -78,9 +78,11 @@ import {
   MediaSettingsSection,
   useMediaSettingsValues,
 } from '@gitroom/frontend/components/new-launch/media.settings.section';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 
 export const ManageModal: FC<AddEditModalProps> = (props) => {
   const t = useT();
+  const user = useUser();
   const fetch = useFetch();
   const ref = useRef(null);
   const existingData = useExistingData();
@@ -117,6 +119,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     setHide,
     channelDates,
     setChannelDate,
+    clearChannelDate,
   } = useLaunchStore(
     useShallow((state) => ({
       hide: state.hide,
@@ -125,6 +128,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setDate: state.setDate,
       channelDates: state.channelDates,
       setChannelDate: state.setChannelDate,
+      clearChannelDate: state.clearChannelDate,
       current: state.current,
       repeater: state.repeater,
       setRepeater: state.setRepeater,
@@ -159,6 +163,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const existingPosts = sortBy(
     [existingData, ...(existingData.siblings || [])],
     (p) => integrations.findIndex((i) => i.id === p.integration)
+  );
+  const isExistingChannelPost = existingPosts.some(
+    (p) => p.integration === current
   );
   // the channel in view, or the one that was opened
   const channel =
@@ -261,8 +268,125 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     [integrations]
   );
 
+  const initialSnapshotRef = useRef<string | null>(null);
+  const userTypedEarlyRef = useRef(false);
+  const settingsDirtyRef = useRef(false);
+
+  const buildStoreSnapshot = useCallback(async (): Promise<string> => {
+    const s = useLaunchStore.getState();
+    const providersRef = ref.current as {
+      getAllValues?: () => Promise<any[]>;
+    } | null;
+    const allValues = providersRef?.getAllValues
+      ? await providersRef.getAllValues().catch((): null => null)
+      : null;
+
+    return JSON.stringify({
+      date: s.date?.valueOf() ?? null,
+      channelDates: Object.entries(s.channelDates || {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, v?.valueOf() ?? null]),
+      tags: (s.tags || []).map((x) => x.value).sort(),
+      repeater: s.repeater ?? null,
+      selected: (s.selectedIntegrations || []).map((x) => x.integration.id),
+      global: (s.global || []).map((v: any) => ({
+        c: (v.content || '').replace(/<[^>]*>/g, '').trim(),
+        d: v.delay || 0,
+        m: (v.media || []).map(
+          (m: any) => `${m.id || ''}:${m.path || ''}:${m.alt || ''}`
+        ),
+      })),
+      internal: (s.internal || []).map((i: any) => ({
+        id: i.integration.id,
+        v: (i.integrationValue || []).map((v: any) => ({
+          c: (v.content || '').replace(/<[^>]*>/g, '').trim(),
+          d: v.delay || 0,
+          m: (v.media || []).map(
+            (m: any) => `${m.id || ''}:${m.path || ''}:${m.alt || ''}`
+          ),
+        })),
+      })),
+      settings: allValues
+        ? allValues.map((p: any) => [p.id, p.settings || {}])
+        : null,
+    });
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (userTypedEarlyRef.current || settingsDirtyRef.current) {
+        return;
+      }
+      buildStoreSnapshot()
+        .then((snap) => {
+          if (!userTypedEarlyRef.current && !settingsDirtyRef.current) {
+            initialSnapshotRef.current = snap;
+          }
+        })
+        .catch(() => {
+          initialSnapshotRef.current = null;
+        });
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [buildStoreSnapshot]);
+
+  const closeDirectly = useCallback(() => {
+    if (customClose) {
+      customClose();
+      return;
+    }
+    (onClose || modal.closeAll)();
+  }, [customClose, onClose, modal]);
+
   const askClose = useCallback(async () => {
     if (!activateExitButton || dummy) {
+      return;
+    }
+
+    let isUnedited = false;
+    try {
+      const s = useLaunchStore.getState();
+      const isNewPost =
+        !existingData?.integration &&
+        !existingData?.posts?.length &&
+        !existingData?.siblings?.length;
+      const hasContent =
+        (s.global || []).some(
+          (v: any) =>
+            (v.content || '').replace(/<[^>]*>/g, '').trim().length > 0 ||
+            (v.media || []).length > 0
+        ) ||
+        (s.internal || []).some((i: any) =>
+          (i.integrationValue || []).some(
+            (v: any) =>
+              (v.content || '').replace(/<[^>]*>/g, '').trim().length > 0 ||
+              (v.media || []).length > 0
+          )
+        );
+
+      if (
+        isNewPost &&
+        !hasContent &&
+        !s.tags?.length &&
+        !s.repeater &&
+        Object.keys(s.channelDates || {}).length === 0 &&
+        !settingsDirtyRef.current
+      ) {
+        isUnedited = true;
+      } else if (
+        initialSnapshotRef.current !== null &&
+        !settingsDirtyRef.current
+      ) {
+        const currentSnapshot = await buildStoreSnapshot();
+        isUnedited = currentSnapshot === initialSnapshotRef.current;
+      }
+    } catch {
+      isUnedited = false;
+    }
+
+    if (isUnedited) {
+      closeDirectly();
       return;
     }
 
@@ -275,13 +399,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         t('yes_close_it', 'Yes, close it!')
       )
     ) {
-      if (customClose) {
-        customClose();
-        return;
-      }
-      (onClose || modal.closeAll)();
+      closeDirectly();
     }
-  }, [activateExitButton, dummy]);
+  }, [
+    activateExitButton,
+    dummy,
+    existingData,
+    buildStoreSnapshot,
+    closeDirectly,
+    t,
+  ]);
 
   const deletePost = useCallback(async () => {
     setLoading(true);
@@ -1056,7 +1183,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
 
   return (
-    <div className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative">
+    <div
+      onInputCapture={() => {
+        userTypedEarlyRef.current = true;
+      }}
+      onChangeCapture={() => {
+        userTypedEarlyRef.current = true;
+        settingsDirtyRef.current = true;
+      }}
+      className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative"
+    >
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}
@@ -1293,6 +1429,28 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 <div>{t('delete_post', 'Delete Post')}</div>
               </button>
             )}
+            {current !== 'global' &&
+              selectedIntegrations.length > 1 &&
+              !dummy &&
+              !addEditSets &&
+              !locked &&
+              (!channelDate ? (
+                <button
+                  type="button"
+                  onClick={() => setChannelDate(current, date)}
+                  className="cursor-pointer px-[10px] h-[36px] text-[12px] font-[500] rounded-[8px] border border-tableBorder bg-btnSimple hover:opacity-90 whitespace-nowrap"
+                >
+                  {t('custom_channel_time', 'Custom time')}
+                </button>
+              ) : !isExistingChannelPost ? (
+                <button
+                  type="button"
+                  onClick={() => clearChannelDate(current)}
+                  className="cursor-pointer px-[10px] h-[36px] text-[12px] font-[500] rounded-[8px] border border-tableBorder bg-btnSimple text-textColor/80 hover:opacity-90 whitespace-nowrap"
+                >
+                  {t('reset_channel_time', 'Use shared time')}
+                </button>
+              ) : null)}
             <DatePicker onChange={setPickerDate} date={pickerDate} />
             {!addEditSets && (
               <button
@@ -1509,11 +1667,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </BottomSheet>
       )}
-      <CopilotPopup
-        className="mobile:!z-[460] mobile:!bottom-[112px]"
-        hitEscapeToClose={false}
-        clickOutsideToClose={true}
-        instructions={`
+      {!!user?.hasAiProvider && (
+        <CopilotPopup
+          className="mobile:!z-[460] mobile:!bottom-[112px]"
+          hitEscapeToClose={false}
+          clickOutsideToClose={true}
+          instructions={`
 You are an assistant that help the user to schedule their social media posts,
 Here are the things you can do:
 - Add a new comment / post to the list of posts
@@ -1524,14 +1683,15 @@ Here are the things you can do:
 Post content can be added using the addPostContentFor{num} function.
 After using the addPostFor{num} it will create a new addPostContentFor{num+ 1} function.
 `}
-        labels={{
-          title: t('your_assistant', 'Your Assistant'),
-          initial: t(
-            'assistant_initial_message',
-            'Hi! I can help you to refine your social media posts.'
-          ),
-        }}
-      />
+          labels={{
+            title: t('your_assistant', 'Your Assistant'),
+            initial: t(
+              'assistant_initial_message',
+              'Hi! I can help you to refine your social media posts.'
+            ),
+          }}
+        />
+      )}
     </div>
   );
 };

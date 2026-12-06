@@ -14,6 +14,10 @@ export class VideoFunctionTool implements AgentToolInterface {
   ) {}
   name = 'videoFunctionTool';
 
+  available() {
+    return process.env.ENABLE_AI_MEDIA_GENERATION === 'true';
+  }
+
   run() {
     return createTool({
       id: 'videoFunctionTool',

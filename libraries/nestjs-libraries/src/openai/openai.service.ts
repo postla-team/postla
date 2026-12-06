@@ -6,7 +6,16 @@ import { z } from 'zod';
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
+  ...(process.env.OPENAI_BASE_URL
+    ? { baseURL: process.env.OPENAI_BASE_URL }
+    : {}),
 });
+
+const defaultChatModel = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
+const defaultImageModel =
+  process.env.OPENAI_IMAGE_MODEL || 'chatgpt-image-latest';
+const useDefaultReasoningEffort =
+  !process.env.OPENAI_MODEL && !process.env.OPENAI_BASE_URL;
 
 const PicturePrompt = z.object({
   prompt: z.string(),
@@ -42,7 +51,7 @@ export class OpenaiService {
     const { clips } = (
       await openai.chat.completions.parse(
         {
-          model: 'gpt-6.2-sol',
+          model: defaultChatModel,
           messages: [
             {
               role: 'system',
@@ -81,7 +90,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     const generate = (
       await openai.images.generate({
         prompt,
-        model: 'chatgpt-image-latest',
+        model: defaultImageModel,
         size: isVertical ? '1024x1536' : '1024x1024',
       })
     ).data[0];
@@ -97,7 +106,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-6.2-sol',
+          model: defaultChatModel,
           messages: [
             {
               role: 'system',
@@ -118,7 +127,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-6.2-sol',
+          model: defaultChatModel,
           messages: [
             {
               role: 'system',
@@ -157,7 +166,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
                 },
               ],
               temperature: 1,
-              model: 'gpt-6.2-sol',
+              model: defaultChatModel,
             })
           )
         )
@@ -197,7 +206,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
           content,
         },
       ],
-      model: 'gpt-6.2-sol',
+      model: defaultChatModel,
     });
 
     const { content: articleContent } = websiteContent.choices[0].message;
@@ -217,10 +226,12 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     const posts =
       (
         await openai.chat.completions.parse({
-          model: 'gpt-6.2-sol',
+          model: defaultChatModel,
           // at the default effort the model spends around 40 seconds checking
           // the lengths, low keeps them right in about a third of the time
-          reasoning_effort: 'low',
+          ...(useDefaultReasoningEffort
+            ? { reasoning_effort: 'low' as const }
+            : {}),
           messages: [
             {
               role: 'system',
@@ -253,8 +264,10 @@ Clips must not overlap. Write the title and the post in this language, whatever 
               return (
                 (
                   await openai.chat.completions.parse({
-                    model: 'gpt-6.2-sol',
-                    reasoning_effort: 'low',
+                    model: defaultChatModel,
+                    ...(useDefaultReasoningEffort
+            ? { reasoning_effort: 'low' as const }
+            : {}),
                     messages: [
                       {
                         role: 'system',
@@ -290,7 +303,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
         const parse =
           (
             await openai.chat.completions.parse({
-              model: 'gpt-6.2-sol',
+              model: defaultChatModel,
               messages: [
                 {
                   role: 'system',

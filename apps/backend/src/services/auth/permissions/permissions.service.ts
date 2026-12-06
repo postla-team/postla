@@ -5,8 +5,16 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
-import { AuthorizationActions, Sections } from './permission.exception.class';
+import {
+  AuthorizationActions,
+  Sections,
+  SubscriptionException,
+} from './permission.exception.class';
+import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+
+dayjs.extend(utc);
 
 export type AppAbility = Ability<[AuthorizationActions, Sections]>;
 
@@ -24,7 +32,7 @@ export class PermissionsService {
 
     const tier =
       subscription?.subscriptionTier ||
-      (!process.env.STRIPE_PUBLISHABLE_KEY ? 'PRO' : 'FREE');
+      (!isPlanLimitsEnforced() ? 'PRO' : 'FREE');
 
     const { channel, ...all } = pricing[tier];
     return {
@@ -39,7 +47,7 @@ export class PermissionsService {
   // how many more channels the plan takes, counted like the CHANNEL check
   // below; undefined when there is no limit
   async channelsLeft(orgId: string) {
-    if (!process.env.STRIPE_PUBLISHABLE_KEY) {
+    if (!isPlanLimitsEnforced()) {
       return undefined;
     }
     const { subscription, options } = await this.getPackageOptions(orgId);
@@ -49,6 +57,64 @@ export class PermissionsService {
     return (
       Math.max(options.channel || 0, subscription?.totalChannels || 0) - used
     );
+  }
+
+  async assertPostPlanLimits(
+    orgId: string,
+    params: { type?: string; date?: string; posts?: any[] }
+  ) {
+    if (!isPlanLimitsEnforced()) {
+      return;
+    }
+
+    const { options } = await this.getPackageOptions(orgId);
+
+    // 1. Schedule horizon check (e.g. max 7 days ahead on Free plan)
+    if (
+      options.max_schedule_days &&
+      params.type !== 'draft' &&
+      params.type !== 'now'
+    ) {
+      const maxDate = dayjs
+        .utc()
+        .add(options.max_schedule_days, 'day')
+        .endOf('day');
+      const candidateDates = [
+        params.date,
+        ...(params.posts || []).map((p) => p?.date),
+      ].filter(Boolean) as string[];
+
+      for (const candidate of candidateDates) {
+        if (dayjs.utc(candidate).isAfter(maxDate)) {
+          throw new SubscriptionException({
+            section: Sections.SCHEDULE_HORIZON,
+            action: AuthorizationActions.Create,
+          });
+        }
+      }
+    }
+
+    // 2. Auto first comment / thread / plug check on Free plan
+    if (options.auto_first_comment === false && Array.isArray(params.posts)) {
+      const usesAutoCommentOrPlug = params.posts.some((post) => {
+        const hasMultipleValues =
+          Array.isArray(post?.value) && post.value.length > 1;
+        const hasActivePlug =
+          post?.settings &&
+          typeof post.settings === 'object' &&
+          Object.entries(post.settings).some(
+            ([key, val]) => key.startsWith('plug--') && Boolean(val)
+          );
+        return hasMultipleValues || hasActivePlug;
+      });
+
+      if (usesAutoCommentOrPlug) {
+        throw new SubscriptionException({
+          section: Sections.AUTO_FIRST_COMMENT,
+          action: AuthorizationActions.Create,
+        });
+      }
+    }
   }
 
   async check(
@@ -64,9 +130,15 @@ export class PermissionsService {
 
     if (
       requestedPermission.length === 0 ||
-      !process.env.STRIPE_PUBLISHABLE_KEY
+      !isPlanLimitsEnforced()
     ) {
       for (const [action, section] of requestedPermission) {
+        if (
+          section === Sections.ADMIN &&
+          !['ADMIN', 'SUPERADMIN'].includes(permission)
+        ) {
+          continue;
+        }
         can(action, section);
       }
       return build({

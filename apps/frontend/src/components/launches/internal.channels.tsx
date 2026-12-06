@@ -12,6 +12,9 @@ import { Textarea } from '@gitroom/react/form/textarea';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
 const delayOptions = [
   {
     name: 'Immediately',
@@ -142,6 +145,9 @@ const Plug: FC<{
         plug.pickIntegration.includes(i.identifier) && integration?.id !== i.id
     )
   );
+  const user = useUser();
+  const canAutoFirstComment = user?.tier?.auto_first_comment !== false;
+
   if (!load) {
     return null;
   }
@@ -151,13 +157,22 @@ const Plug: FC<{
       className="flex flex-col gap-[10px] border-tableBorder border p-[15px] rounded-lg"
     >
       <div className="flex items-center">
-        <div className="flex-1">{plug.title}</div>
+        <div className="flex-1 flex items-center gap-[8px]">
+          <span>{plug.title}</span>
+          {!canAutoFirstComment && <ProBadge />}
+        </div>
         <div>
           <Slider
-            value={active ? 'on' : 'off'}
-            onChange={(p) =>
-              setValue(`plug--${plug.identifier}--active`, p === 'on')
-            }
+            value={canAutoFirstComment && active ? 'on' : 'off'}
+            onChange={(p) => {
+              if (!canAutoFirstComment) {
+                openEarlyAccessModal({
+                  trigger_source: 'pro_feature_auto_first_comment',
+                });
+                return;
+              }
+              setValue(`plug--${plug.identifier}--active`, p === 'on');
+            }}
             fill={true}
           />
         </div>

@@ -295,6 +295,59 @@ export class WordpressProvider
     }));
   }
 
+  private escapeHtmlAttr(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  private async uploadWpMedia(
+    domain: string,
+    auth: string,
+    mediaPath: string,
+    alt?: string
+  ): Promise<{ id?: string; sourceUrl?: string }> {
+    const blob = await this.fetch(mediaPath).then((r) => r.blob());
+
+    const mediaResponse = await (
+      await this.fetch(`${domain}/wp-json/wp/v2/media`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Disposition': `attachment; filename="${
+            mediaPath.split('?')[0].split('/').pop() || 'upload'
+          }"`,
+          'Content-Type': blob.type || 'application/octet-stream',
+          'User-Agent': WORDPRESS_USER_AGENT,
+        },
+        body: blob,
+      })
+    ).json();
+
+    if (mediaResponse?.id && alt?.trim()) {
+      try {
+        await this.fetch(`${domain}/wp-json/wp/v2/media/${mediaResponse.id}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${auth}`,
+            'Content-Type': 'application/json',
+            'User-Agent': WORDPRESS_USER_AGENT,
+          },
+          body: JSON.stringify({ alt_text: alt.trim() }),
+        });
+      } catch {
+        // Best effort: do not fail post publish if alt_text update fails
+      }
+    }
+
+    return {
+      id: mediaResponse?.id ? String(mediaResponse.id) : undefined,
+      sourceUrl: mediaResponse?.source_url,
+    };
+  }
+
   async post(
     id: string,
     accessToken: string,
@@ -332,26 +385,38 @@ export class WordpressProvider
         postDetails[0].settings.main_image.path
       );
 
-      const blob = await this.fetch(
-        postDetails[0].settings.main_image.path
-      ).then((r) => r.blob());
+      const mainUploaded = await this.uploadWpMedia(
+        body.domain,
+        auth,
+        postDetails[0].settings.main_image.path,
+        (postDetails[0].settings.main_image as any)?.alt
+      );
+      mediaId = mainUploaded.id || '';
+    }
 
-      const mediaResponse = await (
-        await this.fetch(`${body.domain}/wp-json/wp/v2/media`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Disposition': `attachment; filename="${postDetails[0].settings.main_image.path
-              .split('/')
-              .pop()}"`,
-            'Content-Type': blob.type,
-            'User-Agent': WORDPRESS_USER_AGENT,
-          },
-          body: blob,
-        })
-      ).json();
-
-      mediaId = mediaResponse.id;
+    let content = postDetails?.[0]?.message || '';
+    for (const m of postDetails?.[0]?.media || []) {
+      if (!m?.path || /\.mp4(\?|$)/i.test(m.path) || content.includes(m.path)) {
+        continue;
+      }
+      let imgSrc = m.path;
+      try {
+        const uploaded = await this.uploadWpMedia(
+          body.domain,
+          auth,
+          m.path,
+          m.alt
+        );
+        if (uploaded.sourceUrl) {
+          imgSrc = uploaded.sourceUrl;
+        }
+      } catch {
+        // Fall back to external URL in content if WP upload fails
+      }
+      const altAttr = m.alt?.trim()
+        ? ` alt="${this.escapeHtmlAttr(m.alt.trim())}"`
+        : '';
+      content += `\n<p><img src="${this.escapeHtmlAttr(imgSrc)}"${altAttr} /></p>`;
     }
 
     const categories = (postDetails?.[0]?.settings?.categories || [])
@@ -371,7 +436,7 @@ export class WordpressProvider
         method: 'POST',
         body: JSON.stringify({
           title: postDetails?.[0]?.settings?.title,
-          content: postDetails?.[0]?.message,
+          content,
           slug: slugify(postDetails?.[0]?.settings?.title, {
             lower: true,
             strict: true,

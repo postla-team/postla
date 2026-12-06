@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   AuthProvider,
   AuthProviderAbstract,
@@ -12,6 +13,7 @@ export class OauthProvider extends AuthProviderAbstract {
       POSTIZ_OAUTH_CLIENT_SECRET,
       POSTIZ_OAUTH_TOKEN_URL,
       POSTIZ_OAUTH_USERINFO_URL,
+      POSTIZ_OAUTH_SCOPE,
       FRONTEND_URL,
     } = process.env;
 
@@ -33,16 +35,17 @@ export class OauthProvider extends AuthProviderAbstract {
       tokenUrl: POSTIZ_OAUTH_TOKEN_URL,
       userInfoUrl: POSTIZ_OAUTH_USERINFO_URL,
       frontendUrl: FRONTEND_URL,
+      scope: POSTIZ_OAUTH_SCOPE || 'openid profile email',
     };
   }
 
   generateLink(query?: { state?: string }): string {
-    const { authUrl, clientId, frontendUrl } = this.getConfig();
+    const { authUrl, clientId, frontendUrl, scope } = this.getConfig();
     const params = new URLSearchParams({
       client_id: clientId,
-      scope: 'openid profile email',
+      scope,
       response_type: 'code',
-      state: query?.state || 'login',
+      state: query?.state || randomBytes(16).toString('hex'),
       redirect_uri: `${frontendUrl}/settings`,
     });
 

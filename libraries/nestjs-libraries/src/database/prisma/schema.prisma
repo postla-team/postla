@@ -120,6 +120,7 @@ model User {
   sendFailureEmails     Boolean              @default(true)
   sendStreakEmails      Boolean              @default(true)
   oauthAuthorizations   OAuthAuthorization[]
+  earlyAccessWaitlists  EarlyAccessWaitlist[]
 
   @@unique([email, providerName])
   @@index([providerId, providerName])
@@ -1938,4 +1939,20 @@ model Announcement {
   description String
   color       AnnouncementColor @default(INFO)
   createdAt   DateTime          @default(now())
+}
+
+model EarlyAccessWaitlist {
+  id            String   @id @default(uuid())
+  userId        String?  @map("user_id")
+  email         String   @unique
+  selectedPlan  String   @map("selected_plan")
+  triggerSource String   @map("trigger_source")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([triggerSource])
+  @@index([createdAt])
+  @@map("early_access_waitlist")
 }

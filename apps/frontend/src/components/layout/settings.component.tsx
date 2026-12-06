@@ -34,6 +34,9 @@ import { GlobalSettings } from '@gitroom/frontend/components/settings/global.set
 import { AppsComponent } from '@gitroom/frontend/components/settings/apps.component';
 import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/third-party.component';
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+import { AiProviderComponent } from '@gitroom/frontend/components/settings/ai-provider.component';
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
@@ -85,8 +88,14 @@ export const SettingsPopup: FC<{
 
   const t = useT();
   const list = useMemo(() => {
-    const arr = [];
+    const arr: Array<{
+      tab: string;
+      label: string;
+      locked?: boolean;
+      triggerSource?: string;
+    }> = [];
     arr.push({ tab: 'global_settings', label: t('global_settings', 'Global Settings') });
+    arr.push({ tab: 'ai_provider', label: t('ai_provider', 'AI Provider') });
     // Populate tabs based on user permissions
     if (
       user?.tier?.public_api &&
@@ -96,8 +105,13 @@ export const SettingsPopup: FC<{
     ) {
       arr.push({ tab: 'agents', label: t('agents_dev', 'Agents / Dev') });
     }
-    if (user?.tier?.team_members && isGeneral && user?.role !== 'USER') {
-      arr.push({ tab: 'teams', label: t('teams', 'Teams') });
+    if (isGeneral && user?.role !== 'USER') {
+      arr.push({
+        tab: 'teams',
+        label: t('teams', 'Teams'),
+        locked: !user?.tier?.team_members,
+        triggerSource: 'pro_feature_team_members',
+      });
     }
     if (user?.tier?.webhooks) {
       arr.push({ tab: 'webhooks', label: t('webhooks_1', 'Webhooks') });
@@ -112,7 +126,12 @@ export const SettingsPopup: FC<{
       arr.push({ tab: 'signatures', label: t('signatures', 'Signatures') });
     }
     arr.push({ tab: 'integrations', label: t('integrations', 'Integrations') });
-    arr.push({ tab: 'plugs', label: t('plugs', 'Plugs') });
+    arr.push({
+      tab: 'plugs',
+      label: t('plugs', 'Plugs'),
+      locked: user?.tier?.auto_first_comment === false,
+      triggerSource: 'pro_feature_auto_first_comment',
+    });
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
 
     return arr;
@@ -120,7 +139,7 @@ export const SettingsPopup: FC<{
 
   const [tab, setTab] = useState(() => {
     const requested = url.get('tab');
-    return list.some((p) => p.tab === requested)
+    return list.some((p) => p.tab === requested && !p.locked)
       ? requested!
       : 'global_settings';
   });
@@ -133,24 +152,33 @@ export const SettingsPopup: FC<{
     <>
       <div className="bg-newBgColorInner p-[20px] mobile:p-[12px] flex flex-col transition-all w-[260px] mobile:w-full">
         <div className="flex flex-1 flex-col gap-[15px] mobile:flex-row mobile:gap-[8px] mobile:overflow-x-auto mobile:pb-[6px] scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
-          {list.map(({ tab: tabKey, label }) => (
+          {list.map(({ tab: tabKey, label, locked, triggerSource }) => (
             <div
               key={tabKey}
               className={clsx(
                 'cursor-pointer flex items-center gap-[12px] group/profile hover:bg-boxHover rounded-e-[8px] mobile:shrink-0 mobile:whitespace-nowrap mobile:rounded-[8px] mobile:px-[12px] mobile:py-[8px]',
-                tabKey === tab && 'bg-boxHover'
+                tabKey === tab && !locked && 'bg-boxHover'
               )}
-              onClick={() => setTab(tabKey)}
+              onClick={() => {
+                if (locked) {
+                  openEarlyAccessModal({
+                    trigger_source: triggerSource || 'pro_feature_settings',
+                  });
+                  return;
+                }
+                setTab(tabKey);
+              }}
             >
               <div
                 className={clsx(
                   'h-full w-[4px] rounded-s-[3px] opacity-0 group-hover/profile:opacity-100 transition-opacity mobile:hidden',
-                  tabKey === tab && 'opacity-100'
+                  tabKey === tab && !locked && 'opacity-100'
                 )}
               >
                 <SVGLine />
               </div>
-              {label}
+              <span className="flex-1">{label}</span>
+              {locked && <ProBadge className="me-[8px]" />}
             </div>
           ))}
         </div>
@@ -177,6 +205,11 @@ export const SettingsPopup: FC<{
               {tab === 'global_settings' && (
                 <div>
                   <GlobalSettings />
+                </div>
+              )}
+              {tab === 'ai_provider' && (
+                <div>
+                  <AiProviderComponent />
                 </div>
               )}
               {tab === 'teams' &&
@@ -218,7 +251,7 @@ export const SettingsPopup: FC<{
                 </div>
               )}
 
-              {tab === 'plugs' && (
+              {tab === 'plugs' && user?.tier?.auto_first_comment !== false && (
                 <div>
                   <Plugs />
                 </div>

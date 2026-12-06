@@ -39,7 +39,9 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   isBetweenSteps = false;
   convertToJPEG = true;
   scopes = [
-    'video.list',
+    ...(process.env.TIKTOK_ENABLE_VIDEO_LIST === 'true'
+      ? ['video.list']
+      : []),
     'user.info.basic',
     'video.publish',
     'video.upload',
@@ -446,7 +448,12 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   // the publish and duplicate the post.
   override async checkPostStatus(
     accessToken: string,
-    pendingData: { publishId: string },
+    pendingData: {
+      publishId: string;
+      uploadFailed?: boolean;
+      uploadError?: string;
+      videoSize?: number;
+    },
     integration: Integration
   ): Promise<PendingCheckResponse> {
     let post: any;
@@ -482,7 +489,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       return { status: 'pending', pendingData };
     }
 
-    const { status } = post?.data || {};
+    const { status, uploaded_bytes } = post?.data || {};
 
     if (status === 'SEND_TO_USER_INBOX') {
       // the id stays 'missing' until the user publishes the draft - the
@@ -513,6 +520,21 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         JSON.stringify(post),
         Buffer.from(JSON.stringify(post)),
         handleError?.value || ''
+      );
+    }
+
+    if (
+      status === 'PROCESSING_UPLOAD' &&
+      pendingData.uploadFailed &&
+      (uploaded_bytes ?? 0) < (pendingData.videoSize ?? 1)
+    ) {
+      throw new BadBody(
+        'titok-error-upload',
+        JSON.stringify(post),
+        Buffer.from(JSON.stringify(post)),
+        `TikTok video upload failed before TikTok received the file (${
+          pendingData.uploadError || 'network error'
+        }). Please retry publishing.`
       );
     }
 
@@ -621,6 +643,14 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
           : {}),
         ...(!isPhoto && firstPost.message ? { title: firstPost.message } : {}),
         ...(isPhoto ? { description: firstPost.message } : {}),
+        privacy_level:
+          firstPost.settings.privacy_level || 'PUBLIC_TO_EVERYONE',
+        ...(!isPhoto && firstPost?.media?.[0]?.thumbnailTimestamp != null
+          ? {
+              video_cover_timestamp_ms:
+                firstPost?.media?.[0]?.thumbnailTimestamp,
+            }
+          : {}),
       },
     };
   }
@@ -943,6 +973,8 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     ).json();
 
     // Videos: stream the bytes to the upload_url returned by the init call.
+    let uploadFailed = false;
+    let uploadError = '';
     if (!isPhoto && upload_url && videoSize) {
       try {
         await this.uploadTikTokVideoBytes(
@@ -957,10 +989,13 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
           throw err;
         }
 
-        // A network error here is ambiguous - TikTok may have received all
-        // the bytes and still publish. Return pending and let checkPostStatus
-        // deliver TikTok's own verdict instead of letting the caller retry
-        // the publish.
+        uploadFailed = true;
+        uploadError =
+          err instanceof Error ? err.message : String(err || 'upload error');
+        console.error(
+          `[tiktok] video upload PUT failed for publishId=${publish_id}:`,
+          uploadError
+        );
       }
     }
 
@@ -973,7 +1008,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         releaseURL: '',
         postId: '',
         status: 'pending',
-        pendingData: { publishId: publish_id },
+        pendingData: {
+          publishId: publish_id,
+          ...(uploadFailed ? { uploadFailed, uploadError, videoSize } : {}),
+        },
       },
     ];
   }

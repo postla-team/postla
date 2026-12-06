@@ -711,6 +711,7 @@ html[dir='rtl'] [dir='ltr'] {
 .dropdown-menu {
   @apply shadow-menu;
   background: var(--new-bgColorInner);
+  color: var(--new-textColor);
   border: 1px solid var(--new-bgLineColor);
   border-radius: 18px;
   display: flex;
@@ -721,6 +722,7 @@ html[dir='rtl'] [dir='ltr'] {
   button {
     align-items: center;
     background-color: transparent;
+    color: var(--new-textColor);
     display: flex;
     text-align: left;
     width: 100%;

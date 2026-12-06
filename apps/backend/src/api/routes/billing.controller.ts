@@ -176,6 +176,9 @@ export class BillingController {
   @Get('/portal')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async modifyPayment(@GetOrgFromRequest() org: Organization) {
+    if (!org.paymentId?.startsWith('cus_')) {
+      throw new HttpException('No Stripe customer for this organization', 400);
+    }
     const { url } = await (await this.provider(org)).portalLink(org.id);
     return {
       portal: url,
@@ -206,6 +209,9 @@ export class BillingController {
     @GetUserFromRequest() user: User,
     @Body() body: BillingCancelDto
   ) {
+    if (!org.paymentId?.startsWith('cus_')) {
+      throw new HttpException('No Stripe subscription to cancel', 400);
+    }
     console.log('billing_cancel_requested', { organization_id: org.id });
     const result = await (
       await this.provider(org)
@@ -332,7 +338,26 @@ export class BillingController {
       throw new HttpException('Unauthorized', 400);
     }
 
+    if (!org.paymentId?.startsWith('cus_')) {
+      throw new HttpException(
+        'Admin-granted subscription; use remove-subscription instead',
+        400
+      );
+    }
+
     return (await this.provider(org)).cancelSubscription(org.id);
+  }
+
+  @Post('/remove-subscription')
+  async removeSubscription(
+    @GetUserFromRequest() user: User,
+    @GetOrgFromRequest() org: Organization
+  ) {
+    if (!user.isSuperAdmin) {
+      throw new HttpException('Unauthorized', 400);
+    }
+
+    return this._subscriptionService.removeAdminGrantedSubscription(org.id);
   }
 
   @Get('/coupon-info')

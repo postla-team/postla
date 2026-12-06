@@ -1,5 +1,5 @@
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Loading from '@gitroom/frontend/components/layout/loading';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -26,6 +26,8 @@ export const CheckPaymentInner: FC<{
   const fetch = useFetch();
   const toaster = useToaster();
   const modal = useDecisionModal();
+  const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (showLoader) {
@@ -62,6 +64,7 @@ export const CheckPaymentInner: FC<{
     if (status === 2) {
       setShowLoader(false);
       props.mutate();
+      router.replace(pathname);
     }
   }, []);
   useEffect(() => {

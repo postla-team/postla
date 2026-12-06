@@ -6,6 +6,10 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
+import {
+  EarlyAccessModalHost,
+  openEarlyAccessModal,
+} from '@gitroom/frontend/components/early-access/early-access.modal';
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -24,7 +28,7 @@ export function setCookie(cname: string, cvalue: string, exdays: number) {
 }
 function LayoutContextInner(params: { children: ReactNode }) {
   const returnUrl = useReturnUrl();
-  const { backendUrl, isGeneral, isSecured } = useVariables();
+  const { backendUrl, billingEnabled, isGeneral, isSecured } = useVariables();
   const decision = useDecisionModal();
   const afterRequest = useCallback(
     async (url: string, options: RequestInit, response: Response) => {
@@ -112,10 +116,18 @@ function LayoutContextInner(params: { children: ReactNode }) {
       }
 
       if (response.status === 402) {
-        const { message, canManageBillingUi } = await response
+        const { message, canManageBillingUi, triggerSource } = await response
           .clone()
           .json()
           .catch(() => ({}));
+
+        if (!billingEnabled) {
+          openEarlyAccessModal({
+            trigger_source: triggerSource || 'pro_feature_limit',
+          });
+          return false;
+        }
+
         if (canManageBillingUi === false) {
           await decision.open({
             title: 'Payment Required',
@@ -133,10 +145,11 @@ function LayoutContextInner(params: { children: ReactNode }) {
       }
       return true;
     },
-    []
+    [billingEnabled]
   );
   return (
     <FetchWrapperComponent baseUrl={backendUrl} afterRequest={afterRequest}>
+      <EarlyAccessModalHost />
       {params?.children || <></>}
     </FetchWrapperComponent>
   );

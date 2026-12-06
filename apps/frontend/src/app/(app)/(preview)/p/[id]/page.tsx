@@ -78,7 +78,9 @@ export default async function Auth(
             {!!searchParams?.share && (
               <>
                 <div className="w-[1px] h-[20px] bg-blockSeparator" />
-                <CopyClient />
+                <CopyClient
+                  label={t('share_with_a_client', 'Share with a client')}
+                />
               </>
             )}
           </div>
@@ -131,22 +133,32 @@ export default async function Auth(
                         postId={p.id}
                         html={sanitizePostContent(p.content)}
                       />
-                      {!!JSON.parse(p?.image || '[]').length && (
-                        <div className="flex w-full gap-[10px]">
-                          {JSON.parse(p?.image || '[]').map((p: any) => (
-                            <div
-                              key={p.name}
-                              className="flex-1 rounded-[10px] max-h-[500px] overflow-hidden"
-                            >
-                              <VideoOrImage
-                                isContain={true}
-                                src={p.path}
-                                autoplay={true}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {(() => {
+                        const mediaList = JSON.parse(p?.image || '[]');
+                        if (!mediaList.length) {
+                          return null;
+                        }
+                        return (
+                          <div className="flex w-full gap-[10px]">
+                            {mediaList.map((media: any, mediaIndex: number) => (
+                              <div
+                                key={
+                                  media.id ||
+                                  media.path ||
+                                  `${p.id}-media-${mediaIndex}`
+                                }
+                                className="flex-1 rounded-[10px] max-h-[500px] overflow-hidden"
+                              >
+                                <VideoOrImage
+                                  isContain={true}
+                                  src={media.path}
+                                  autoplay={true}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

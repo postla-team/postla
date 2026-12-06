@@ -74,6 +74,29 @@ export const uploadWidgetHtml = (backendUrl: string) => `<!DOCTYPE html>
   var sessionId = null;
   var uploaded = [];
   var busy = false;
+  var ticketToolName = 'uploadWidgetTicketTool';
+
+  function setToolPrefixFromName(name) {
+    var suffix = 'uploadWidgetTool';
+    if (typeof name === 'string' && name.length > suffix.length && name.slice(-suffix.length) === suffix) {
+      ticketToolName = name.slice(0, -suffix.length) + 'uploadWidgetTicketTool';
+    }
+  }
+  function detectToolPrefix(obj) {
+    if (!obj || typeof obj !== 'object') return;
+    setToolPrefixFromName(obj.toolName);
+    setToolPrefixFromName(obj.name);
+    if (obj.tool) setToolPrefixFromName(obj.tool.name);
+    if (obj.toolInfo) {
+      setToolPrefixFromName(obj.toolInfo.name);
+      if (obj.toolInfo.tool) setToolPrefixFromName(obj.toolInfo.tool.name);
+    }
+    if (obj.hostContext) detectToolPrefix(obj.hostContext);
+    if (obj._meta) {
+      setToolPrefixFromName(obj._meta.toolName);
+      setToolPrefixFromName(obj._meta['openai/toolName']);
+    }
+  }
 
   function send(message) { window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, message), '*'); }
   function request(method, params) {
@@ -113,16 +136,40 @@ export const uploadWidgetHtml = (backendUrl: string) => `<!DOCTYPE html>
       else waiting.resolve(data.result);
       return;
     }
-    if (data.method === 'ui/notifications/tool-result') start(data.params);
+    if (data.method === 'ui/notifications/tool-input') detectToolPrefix(data.params);
+    if (data.method === 'ui/notifications/tool-result') { detectToolPrefix(data.params); start(data.params); }
     // Requests from the host (ui/resource-teardown, ping) need an answer
     if (data.id !== undefined && data.method) send({ id: data.id, result: {} });
   });
 
-  function getTicket() {
-    return request('tools/call', { name: 'uploadWidgetTicketTool', arguments: { sessionId: sessionId } }).then(function (result) {
+  function callTicketTool(name) {
+    return request('tools/call', { name: name, arguments: { sessionId: sessionId } }).then(function (result) {
       var content = (result && result.structuredContent) || {};
       if (!content.ticket) throw new Error(content.error || 'Could not get an upload ticket');
       return content.ticket;
+    });
+  }
+
+  function getTicket() {
+    return callTicketTool(ticketToolName).catch(function (err) {
+      if (ticketToolName !== 'uploadWidgetTicketTool') throw err;
+      return request('tools/list', {}).then(
+        function (res) {
+          var tools = (res && res.tools) || [];
+          var match = null;
+          for (var i = 0; i < tools.length; i++) {
+            var name = tools[i] && tools[i].name;
+            if (typeof name === 'string' && name.length > 'uploadWidgetTicketTool'.length && name.slice(-'uploadWidgetTicketTool'.length) === 'uploadWidgetTicketTool') {
+              match = name;
+              break;
+            }
+          }
+          if (!match) throw err;
+          ticketToolName = match;
+          return callTicketTool(ticketToolName);
+        },
+        function () { throw err; }
+      );
     });
   }
 
@@ -322,7 +369,7 @@ export const uploadWidgetHtml = (backendUrl: string) => `<!DOCTYPE html>
     appCapabilities: {},
     protocolVersion: '2026-01-26',
   }).then(
-    function () { notify('ui/notifications/initialized', {}); resize(); },
+    function (initResult) { detectToolPrefix(initResult); notify('ui/notifications/initialized', {}); resize(); },
     function () { fail('This app cannot display the upload widget.'); }
   );
 })();

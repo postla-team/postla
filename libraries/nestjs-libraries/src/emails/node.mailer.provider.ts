@@ -35,6 +35,7 @@ export class NodeMailerProvider implements EmailInterface {
       subject: subject, // Subject line
       text: html, // plain text body
       html: html, // html body
+      ...(replyTo && { replyTo }),
       ...(headers && { headers }),
     });
 

@@ -51,9 +51,21 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname === '/privacy' ||
     nextUrl.pathname === '/terms' ||
     nextUrl.pathname === '/data-deletion' ||
+    nextUrl.pathname === '/pricing' ||
+    nextUrl.pathname.startsWith('/.well-known/') ||
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')
+  ) {
+    return topResponse;
+  }
+
+  if (
+    nextUrl.pathname === '/' &&
+    !authCookie &&
+    !nextUrl.searchParams.get('org') &&
+    !nextUrl.searchParams.get('code') &&
+    !nextUrl.searchParams.get('provider')
   ) {
     return topResponse;
   }
@@ -140,8 +152,9 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   }
   try {
+    const landingPath = !!process.env.IS_GENERAL ? '/launches' : '/analytics';
     if (org) {
-      const { id } = await (
+      const { id, expired } = await (
         await internalFetch('/user/join-org', {
           body: JSON.stringify({
             org,
@@ -152,6 +165,11 @@ export async function proxy(request: NextRequest) {
           headers: { showorg: '' },
         })
       ).json();
+      if (expired) {
+        return NextResponse.redirect(
+          new URL(`${landingPath}?invitation=expired`, nextUrl.href)
+        );
+      }
       const redirect = NextResponse.redirect(
         new URL(`/?added=true`, nextUrl.href)
       );
@@ -171,13 +189,11 @@ export async function proxy(request: NextRequest) {
       }
       return redirect;
     }
-    if (nextUrl.pathname === '/') {
-      return NextResponse.redirect(
-        new URL(
-          !!process.env.IS_GENERAL ? '/launches' : `/analytics`,
-          nextUrl.href
-        )
-      );
+    if (
+      nextUrl.pathname === '/' &&
+      nextUrl.searchParams.get('preview') !== 'home'
+    ) {
+      return NextResponse.redirect(new URL(landingPath, nextUrl.href));
     }
 
     return topResponse;
@@ -189,5 +205,5 @@ export async function proxy(request: NextRequest) {
 
 // See "Matching Paths" below to learn more
 export const config = {
-  matcher: '/((?!api/|_next/|_static/|_vercel|[\\w-]+\\.\\w+).*)',
+  matcher: '/((?!api/|_next/|_static/|_vercel|\\.well-known/|[\\w-]+\\.\\w+).*)',
 };

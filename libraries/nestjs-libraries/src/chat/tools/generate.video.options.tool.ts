@@ -13,6 +13,10 @@ export class GenerateVideoOptionsTool implements AgentToolInterface {
   constructor(private _videoManagerService: VideoManager) {}
   name = 'generateVideoOptions';
 
+  available() {
+    return process.env.ENABLE_AI_MEDIA_GENERATION === 'true';
+  }
+
   run() {
     return createTool({
       id: 'generateVideoOptions',

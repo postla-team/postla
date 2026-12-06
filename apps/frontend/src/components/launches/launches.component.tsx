@@ -38,6 +38,8 @@ import { HubspotInstalled } from '@gitroom/frontend/components/launches/hubspot.
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { FREE_PLAN_LIMITS } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 
 export const SVGLine = () => {
   return (
@@ -485,16 +487,20 @@ export const LaunchesComponent = () => {
   const [mode] = useCookie('mode', 'dark');
   const { isLoading, data: integrations, mutate } = useIntegrationList();
 
+  const validIntegrations = useMemo(() => {
+    return integrations?.filter(Boolean) || [];
+  }, [integrations]);
+
   const totalNonDisabledChannels = useMemo(() => {
     return (
-      integrations?.filter((integration: any) => !integration.disabled)
+      validIntegrations.filter((integration: any) => !integration.disabled)
         ?.length || 0
     );
-  }, [integrations]);
+  }, [validIntegrations]);
   const changeItemGroup = useCallback(
     async (id: string, group: string) => {
       mutate(
-        integrations.map((integration: any) => {
+        validIntegrations.map((integration: any) => {
           if (integration.id === id) {
             return {
               ...integration,
@@ -515,15 +521,15 @@ export const LaunchesComponent = () => {
       });
       mutate();
     },
-    [integrations]
+    [validIntegrations]
   );
   const sortedIntegrations = useMemo(() => {
     return orderBy(
-      integrations,
+      validIntegrations,
       ['type', 'disabled', 'identifier'],
       ['desc', 'asc', 'asc']
     );
-  }, [integrations]);
+  }, [validIntegrations]);
   const menuIntegrations = useMemo(() => {
     return orderBy(
       Object.values(
@@ -721,11 +727,15 @@ export const LaunchesComponent = () => {
               </div>
             </div>
             <div className="flex flex-col gap-[8px] group-[.sidebar]:mx-auto group-[.sidebar]:w-[44px]">
-              <AddProviderButton update={() => update(true)} />
+              <AddProviderButton
+                update={() => update(true)}
+                currentChannelsCount={totalNonDisabledChannels}
+              />
               <div className="flex gap-[8px] group-[.sidebar]:flex-col mobile:hidden">
                 {sortedIntegrations?.length > 0 && <NewPost />}
                 {sortedIntegrations?.length > 0 &&
-                  user?.tier?.ai &&
+                  !!user?.tier?.image_generator &&
+                  (user?.tier?.image_generation_count || 0) > 0 &&
                   billingEnabled && <GeneratorComponent />}
               </div>
             </div>
@@ -766,7 +776,44 @@ export const LaunchesComponent = () => {
                 />
               ))}
             </div>
-            <div className="mt-[5px] text-center flex flex-col mobile:hidden">
+            <div className="mt-[5px] text-center flex flex-col gap-[8px] mobile:hidden">
+              {user?.tier?.current === 'FREE' &&
+                collapseMenu === '0' &&
+                !channelsOpen && (
+                  <div className="rounded-[12px] bg-newTableHeader border border-newBorder p-[12px] text-start flex flex-col gap-[8px]">
+                    <div className="flex items-center justify-between text-[11.5px]">
+                      <span className="text-textItemBlur">
+                        {t('free_plan_usage_channels', 'Bağlı Kanal')}
+                      </span>
+                      <span className="font-[600] text-newTextColor">
+                        {totalNonDisabledChannels} /{' '}
+                        {user?.totalChannels || FREE_PLAN_LIMITS.maxChannels}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11.5px]">
+                      <span className="text-textItemBlur">
+                        {t('free_plan_usage_posts', 'Aylık Gönderi')}
+                      </span>
+                      <span className="font-[600] text-newTextColor">
+                        {user?.monthlyPostsUsed ?? 0} /{' '}
+                        {user?.tier?.posts_per_month ||
+                          FREE_PLAN_LIMITS.maxPostsPerMonth}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openEarlyAccessModal({ trigger_source: 'pricing_page' })
+                      }
+                      className="w-full h-[32px] rounded-[8px] bg-[#0F3D36] hover:bg-[#134E45] border border-[#14B8A6]/40 text-[#5EEAD4] text-[11.5px] font-[700] transition-colors cursor-pointer"
+                    >
+                      {t(
+                        'upgrade_to_pro_early_access',
+                        'Pro Erken Erişim (%40 İndirim)'
+                      )}
+                    </button>
+                  </div>
+                )}
               {billingEnabled && user?.isLifetime && (
                 <div>{capitalize(user?.tier?.current || '')} tier</div>
               )}
@@ -804,11 +851,16 @@ export const LaunchesComponent = () => {
             {sortedIntegrations?.length > 0 ? (
               <>
                 <NewPost />
-                {user?.tier?.ai && billingEnabled && <GeneratorComponent />}
+                {!!user?.tier?.image_generator &&
+                  (user?.tier?.image_generation_count || 0) > 0 &&
+                  billingEnabled && <GeneratorComponent />}
               </>
             ) : (
               <div className="flex-1">
-                <AddProviderButton update={() => update(true)} />
+                <AddProviderButton
+                  update={() => update(true)}
+                  currentChannelsCount={totalNonDisabledChannels}
+                />
               </div>
             )}
           </div>

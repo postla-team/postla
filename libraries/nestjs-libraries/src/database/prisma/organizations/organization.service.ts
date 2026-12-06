@@ -7,15 +7,18 @@ import { AdminAddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/a
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import dayjs from 'dayjs';
+import { CreateOrganizationDto } from '@gitroom/nestjs-libraries/dtos/organizations/create.organization.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 
 @Injectable()
 export class OrganizationService {
   constructor(
     private _organizationRepository: OrganizationRepository,
-    private _notificationsService: NotificationService
+    private _notificationsService: NotificationService,
+    private _emailService: EmailService
   ) {}
   async createOrgAndUser(
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
@@ -27,6 +30,29 @@ export class OrganizationService {
       this._notificationsService.hasEmailProvider(),
       ip,
       userAgent
+    );
+  }
+
+  async createInvitedUserInOrg(
+    body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
+    ip: string,
+    userAgent: string,
+    invite: { orgId: string; role: 'USER' | 'ADMIN'; id: string }
+  ) {
+    const canJoin = await this._organizationRepository.canJoinInvitedOrg(
+      invite.id,
+      invite.orgId
+    );
+    if (!canJoin) {
+      return null;
+    }
+
+    return this._organizationRepository.createInvitedUserInOrg(
+      body,
+      this._notificationsService.hasEmailProvider(),
+      ip,
+      userAgent,
+      invite
     );
   }
 
@@ -118,7 +144,7 @@ export class OrganizationService {
         ? `${user.name} (${user.email})`
         : user.email;
       try {
-        await this._notificationsService.sendEmail(
+        await this._emailService.sendEmailSync(
           body.email,
           `${user.name || user.email} invited you to join "${org.name}"`,
           `${inviter} has invited you to join the "${org.name}" team.<br /><a href="${url}">Accept the invitation</a> to get started.<br />The link will expire in 2 days.`
@@ -271,6 +297,24 @@ export class OrganizationService {
     return this._organizationRepository.updateShortlinkPreference(
       orgId,
       shortlink
+    );
+  }
+
+  createOrgForUser(userId: string, body: CreateOrganizationDto) {
+    return this._organizationRepository.createOrgForUser(
+      userId,
+      body.name?.trim() || 'My Organization'
+    );
+  }
+
+  getOrganizationName(orgId: string) {
+    return this._organizationRepository.getOrganizationName(orgId);
+  }
+
+  updateOrganizationName(orgId: string, name: string) {
+    return this._organizationRepository.updateOrganizationName(
+      orgId,
+      name.trim()
     );
   }
 }

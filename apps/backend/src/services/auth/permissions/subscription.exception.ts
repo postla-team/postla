@@ -16,11 +16,14 @@ export class SubscriptionExceptionFilter implements ExceptionFilter {
       exception.getResponse() as any;
 
     const message = getErrorMessage(error);
+    const triggerSource = getTriggerSource(error.section);
     const role = ctx.getRequest()?.org?.users?.[0]?.role;
 
     response.status(status).json({
       statusCode: status,
       message,
+      section: error.section,
+      triggerSource,
       url: process.env.FRONTEND_URL + '/billing',
       ...(role
         ? { canManageBillingUi: role === 'SUPERADMIN' || role === 'ADMIN' }
@@ -28,6 +31,24 @@ export class SubscriptionExceptionFilter implements ExceptionFilter {
     });
   }
 }
+
+const getTriggerSource = (section: Sections): string => {
+  switch (section) {
+    case Sections.CHANNEL:
+      return 'channel_limit';
+    case Sections.POSTS_PER_MONTH:
+    case Sections.SCHEDULE_HORIZON:
+      return 'post_limit';
+    case Sections.TEAM_MEMBERS:
+      return 'pro_feature_team_members';
+    case Sections.AUTO_FIRST_COMMENT:
+      return 'pro_feature_auto_first_comment';
+    case Sections.BULK_UPLOAD:
+      return 'pro_feature_bulk_upload';
+    default:
+      return `pro_feature_${section}`;
+  }
+};
 
 const getErrorMessage = (error: {
   section: Sections;
@@ -69,5 +90,13 @@ const getErrorMessage = (error: {
         default:
           return 'Automations are not included in your subscription. Please upgrade your subscription to use automations.';
       }
+    case Sections.SCHEDULE_HORIZON:
+      return 'On the Free plan, you can schedule posts up to 7 days in advance. Upgrade to Pro to schedule further ahead.';
+    case Sections.AUTO_FIRST_COMMENT:
+      return 'Auto first comment and reply chains are Pro features. Upgrade to Pro to unlock them.';
+    case Sections.BULK_UPLOAD:
+      return 'Bulk media upload is a Pro feature. Upgrade to Pro to upload multiple files at once.';
+    case Sections.TEAM_MEMBERS:
+      return 'Team members are a Pro feature. Upgrade to Pro to invite collaborators.';
   }
 };

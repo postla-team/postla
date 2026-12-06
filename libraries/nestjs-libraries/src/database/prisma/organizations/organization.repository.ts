@@ -65,6 +65,7 @@ export class OrganizationRepository {
             subscriptionTier: true,
             totalChannels: true,
             isLifetime: true,
+            createdAt: true,
           },
         },
       },
@@ -126,6 +127,7 @@ export class OrganizationRepository {
                 subscriptionTier: true,
                 totalChannels: true,
                 isLifetime: true,
+                createdAt: true,
               },
             },
           },
@@ -470,6 +472,86 @@ export class OrganizationRepository {
     return create;
   }
 
+  async canJoinInvitedOrg(inviteId: string, orgId: string): Promise<boolean> {
+    const checkIfInviteExists = await this._user.model.user.findFirst({
+      where: {
+        inviteId,
+      },
+    });
+
+    if (checkIfInviteExists) {
+      return false;
+    }
+
+    const org = await this._organization.model.organization.findFirst({
+      where: {
+        id: orgId,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        subscription: true,
+      },
+    });
+
+    if (!org) {
+      return false;
+    }
+
+    if (
+      process.env.STRIPE_PUBLISHABLE_KEY &&
+      org.subscription?.subscriptionTier === SubscriptionTier.STANDARD
+    ) {
+      return false;
+    }
+
+    return true;
+  }
+
+  async createInvitedUserInOrg(
+    body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
+    hasEmail: boolean,
+    ip: string,
+    userAgent: string,
+    invite: { orgId: string; role: 'USER' | 'ADMIN'; id: string }
+  ) {
+    const created = await this._user.model.user.create({
+      data: {
+        activated: body.provider !== 'LOCAL' || !hasEmail,
+        email: body.email,
+        password: body.password
+          ? AuthService.hashPassword(body.password)
+          : '',
+        providerName: body.provider,
+        providerId: body.providerId || '',
+        timezone: 0,
+        ip,
+        agent: userAgent,
+        inviteId: invite.id,
+        organizations: {
+          create: {
+            organizationId: invite.orgId,
+            role: invite.role,
+          },
+        },
+      },
+      include: {
+        organizations: {
+          where: {
+            organizationId: invite.orgId,
+          },
+        },
+      },
+    });
+
+    const { organizations, ...plainUser } = created;
+    return {
+      id: invite.orgId,
+      user: plainUser,
+      userOrganization: organizations[0],
+    };
+  }
+
   async createOrgAndUser(
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
     hasEmail: boolean,
@@ -724,6 +806,48 @@ export class OrganizationRepository {
       },
       data: {
         shortlink,
+      },
+    });
+  }
+
+  createOrgForUser(userId: string, name: string) {
+    return this._organization.model.organization.create({
+      data: {
+        name,
+        apiKey: AuthService.fixedEncryption(makeSecureId(20)),
+        allowTrial: false,
+        isTrailing: false,
+        users: {
+          create: {
+            role: Role.SUPERADMIN,
+            userId,
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+  }
+
+  getOrganizationName(orgId: string) {
+    return this._organization.model.organization.findUnique({
+      where: {
+        id: orgId,
+      },
+      select: {
+        name: true,
+      },
+    });
+  }
+
+  updateOrganizationName(orgId: string, name: string) {
+    return this._organization.model.organization.update({
+      where: {
+        id: orgId,
+      },
+      data: {
+        name,
       },
     });
   }

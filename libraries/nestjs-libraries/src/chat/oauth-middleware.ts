@@ -38,13 +38,15 @@ export function createOAuthMiddleware(options: OAuthMiddlewareOptions) {
 
   const protectedResourceMetadata = generateProtectedResourceMetadata(oauth);
   const wellKnownPath = '/.well-known/oauth-protected-resource';
-  // RFC 9728 path-inserted form (/.well-known/oauth-protected-resource/mcp-oauth):
-  // the root well-known must stay 404 so clients don't demand OAuth for other paths
-  const resourcePath = new URL(oauth.resource).pathname;
-  const resourceMetadataUrl = new URL(
-    wellKnownPath + (resourcePath === '/' ? '' : resourcePath),
-    oauth.resource,
-  ).toString();
+  // RFC 9728 path-inserted form (/.well-known/oauth-protected-resource/<path>):
+  // insert wellKnownPath between origin and resource pathname so path-prefixed
+  // backends (e.g. https://domain.com/api/mcp-oauth-dynamic) resolve at the root
+  const parsedResource = new URL(oauth.resource);
+  const resourcePath =
+    parsedResource.pathname === '/'
+      ? ''
+      : parsedResource.pathname.replace(/\/+$/, '');
+  const resourceMetadataUrl = `${parsedResource.origin}${wellKnownPath}${resourcePath}`;
 
   return async function oauthMiddleware(
     req: http.IncomingMessage,

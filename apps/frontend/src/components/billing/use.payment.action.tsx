@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 export const usePaymentAction = () => {
@@ -10,6 +10,9 @@ export const usePaymentAction = () => {
     // Stripe's intended flow: https://docs.stripe.com/api/payment_intents/object#payment_intent_object-client_secret
     async (clientSecret: string) => {
       try {
+        if (!stripeClient) {
+          return { error: 'Stripe is not configured' };
+        }
         const stripe = await loadStripe(stripeClient);
         const { error } = await stripe!.handleNextAction({ clientSecret });
         return { error: error?.message };

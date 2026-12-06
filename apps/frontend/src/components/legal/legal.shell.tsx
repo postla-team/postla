@@ -3,12 +3,14 @@ import type { ReactNode } from 'react';
 import clsx from 'clsx';
 
 export const POSTLA_CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'support@postla.app';
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'support@usepostla.com';
 
 export const POSTLA_REPO_URL =
   process.env.NEXT_PUBLIC_REPO_URL || 'https://github.com/postla-team/postla';
 
 const NAV_ITEMS = [
+  { id: 'home', href: '/', label: 'Home' },
+  { id: 'pricing', href: '/pricing', label: 'Pricing' },
   { id: 'privacy', href: '/privacy', label: 'Privacy Policy' },
   { id: 'terms', href: '/terms', label: 'Terms of Service' },
   { id: 'data-deletion', href: '/data-deletion', label: 'Data Deletion' },
@@ -42,7 +44,7 @@ export function LegalShell({
   lastUpdated,
   children,
 }: {
-  active: 'privacy' | 'terms' | 'data-deletion';
+  active: 'home' | 'pricing' | 'privacy' | 'terms' | 'data-deletion';
   title: string;
   subtitle: string;
   lastUpdated: string;

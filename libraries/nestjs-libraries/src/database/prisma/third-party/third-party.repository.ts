@@ -8,7 +8,11 @@ export class ThirdPartyRepository {
 
   getAllThirdPartiesByOrganization(org: string) {
     return this._thirdParty.model.thirdParty.findMany({
-      where: { organizationId: org, deletedAt: null },
+      where: {
+        organizationId: org,
+        deletedAt: null,
+        identifier: { not: 'byok-ai' },
+      },
       select: {
         id: true,
         name: true,

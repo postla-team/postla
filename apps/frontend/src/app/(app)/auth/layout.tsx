@@ -41,6 +41,12 @@ export default async function AuthLayout({
               </div>
               <div className="flex flex-wrap gap-x-[14px] gap-y-[6px]">
                 <Link
+                  href="/pricing"
+                  className="underline hover:text-[#34D399] transition-colors"
+                >
+                  Pricing
+                </Link>
+                <Link
                   href="/privacy"
                   className="underline hover:text-[#34D399] transition-colors"
                 >

@@ -16,15 +16,21 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { AddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/add.team.member.dto';
 import { AdminAddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/admin.add.team.member.dto';
 import { UpdateTeamMemberRoleDto } from '@gitroom/nestjs-libraries/dtos/settings/update.team.member.role.dto';
+import { OrganizationNameDto } from '@gitroom/nestjs-libraries/dtos/settings/organization-name.dto';
 import { ShortlinkPreferenceDto } from '@gitroom/nestjs-libraries/dtos/settings/shortlink-preference.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import {
+  ByokAiService,
+  SaveByokAiPayload,
+} from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 
 @ApiTags('Settings')
 @Controller('/settings')
 export class SettingsController {
   constructor(
-    private _organizationService: OrganizationService
+    private _organizationService: OrganizationService,
+    private _byokAiService: ByokAiService
   ) {}
 
   @Get('/team')
@@ -106,5 +112,48 @@ export class SettingsController {
       org.id,
       body.shortlink
     );
+  }
+
+  @Get('/ai-provider')
+  async getAiProvider(@GetOrgFromRequest() org: Organization) {
+    return this._byokAiService.getPublicConfig(org.id);
+  }
+
+  @Post('/ai-provider')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async saveAiProvider(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: SaveByokAiPayload
+  ) {
+    return this._byokAiService.saveConfig(org.id, body);
+  }
+
+  @Post('/ai-provider/test')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async testAiProvider(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: Partial<SaveByokAiPayload>
+  ) {
+    return this._byokAiService.testConnection(org.id, body);
+  }
+
+  @Delete('/ai-provider')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async deleteAiProvider(@GetOrgFromRequest() org: Organization) {
+    return this._byokAiService.deleteConfig(org.id);
+  }
+
+  @Get('/organization-name')
+  async getOrganizationName(@GetOrgFromRequest() org: Organization) {
+    return this._organizationService.getOrganizationName(org.id);
+  }
+
+  @Post('/organization-name')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async updateOrganizationName(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: OrganizationNameDto
+  ) {
+    return this._organizationService.updateOrganizationName(org.id, body.name);
   }
 }

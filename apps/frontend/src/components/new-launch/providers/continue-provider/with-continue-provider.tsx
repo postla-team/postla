@@ -19,7 +19,6 @@ const SWR_OPTIONS = {
 
 export interface ContinueProviderProps {
   onSave: (data: any) => Promise<void>;
-  existingId: string[];
   initialData?: any[];
   isSaving?: boolean;
   // Shows a "Back to Postiz" button in the empty state — used by the
@@ -89,7 +88,6 @@ export function withContinueProvider<TItem, TSelection>(
   const ContinueProviderComponent = (props: ContinueProviderProps) => {
     const {
       onSave,
-      existingId,
       initialData,
       isSaving,
       onBack,
@@ -167,17 +165,14 @@ export function withContinueProvider<TItem, TSelection>(
       );
     }, [onSave, selections, isMultiple]);
 
-    const filteredData = useMemo(() => {
-      return (
-        (resolvedData as TItem[])?.filter(
-          (item) => !existingId.includes(getItemId(item))
-        ) || []
-      );
-    }, [resolvedData, existingId]);
+    const items = useMemo(
+      () => (resolvedData as TItem[]) || [],
+      [resolvedData]
+    );
 
     const hasDisabled = useMemo(
-      () => filteredData.some((item) => !!getDisabledMessage?.(item)),
-      [filteredData]
+      () => items.some((item) => !!getDisabledMessage?.(item)),
+      [items]
     );
 
     if (!isLoading && !resolvedData?.length) {
@@ -226,7 +221,7 @@ export function withContinueProvider<TItem, TSelection>(
           </div>
         )}
         <div className="grid grid-cols-3 justify-items-center select-none cursor-pointer gap-[10px]">
-          {filteredData.map((item) => {
+          {items.map((item) => {
             const disabled = getDisabledMessage?.(item);
             const selected = itemSelected(item);
             const full =

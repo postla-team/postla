@@ -9,6 +9,12 @@ Runtime.install({ shutdownSignals: [] });
 
 process.env.TZ = 'UTC';
 
+for (const key of ['FRONTEND_URL', 'MAIN_URL', 'NEXT_PUBLIC_BACKEND_URL']) {
+  if (process.env[key]) {
+    process.env[key] = process.env[key].replace(/\/+$/, '');
+  }
+}
+
 import cookieParser from 'cookie-parser';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -59,7 +65,16 @@ async function start() {
     },
   });
 
-  await startMcp(app);
+  if (process.env.DISABLE_MCP !== 'true') {
+    try {
+      await startMcp(app);
+    } catch (e) {
+      Logger.error(
+        'Failed to initialize MCP/Mastra; continuing without AI/MCP endpoints',
+        e
+      );
+    }
+  }
 
   app.useGlobalPipes(
     new ValidationPipe({

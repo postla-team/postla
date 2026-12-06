@@ -58,6 +58,14 @@ export class InstagramDto {
   @IsOptional()
   is_trial_reel?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  @JSONSchema({
+    description:
+      'Share Reel to Feed (Reels only - single video). Defaults to true; set to false to publish only to the Reels tab.',
+  })
+  share_to_feed?: boolean;
+
   @IsIn(['MANUAL', 'SS_PERFORMANCE'])
   @IsOptional()
   graduation_strategy?: 'MANUAL' | 'SS_PERFORMANCE';

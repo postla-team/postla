@@ -10,6 +10,7 @@ import { google } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library/build/src/auth/oauth2client';
 import {
   BadBody,
+  Disconnect,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -79,12 +80,30 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
       }
     }
 
-    // Event posts require a title
-    if (settings?.topicType === 'EVENT' && !settings?.eventTitle) {
-      return 'Event posts require an event title';
+    // Event and Offer posts require a title (Google requires `event` for both)
+    if (
+      (settings?.topicType === 'EVENT' || settings?.topicType === 'OFFER') &&
+      !settings?.eventTitle
+    ) {
+      return `${
+        settings.topicType === 'OFFER' ? 'Offer' : 'Event'
+      } posts require a title`;
     }
 
     return true;
+  }
+
+  // A channel that never finished the location step still carries the Google
+  // user id as its id; v4/<userId>/localPosts is not a resource Google knows.
+  private checkLocationId(id: string) {
+    if (!id.startsWith('accounts/')) {
+      throw new Disconnect(
+        this.identifier,
+        JSON.stringify({ id }),
+        '{}',
+        'This channel is not linked to a business location. Please reconnect it and choose a business location.'
+      );
+    }
   }
 
   override handleErrors(body: string):
@@ -93,6 +112,14 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
         value: string;
       }
     | undefined {
+    if (body.includes('Error 404 (Not Found)')) {
+      return {
+        type: 'bad-body',
+        value:
+          'The business location for this channel could not be found. Please reconnect the channel and choose a business location.',
+      };
+    }
+
     if (body.includes('UNAUTHENTICATED') || body.includes('invalid_grant')) {
       return {
         type: 'refresh-token',
@@ -104,7 +131,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'refresh-token',
         value:
-          'Token expired or invalid, please reconnect your YouTube account.',
+          'Token expired or invalid, please reconnect your Google My Business account.',
       };
     }
 
@@ -431,6 +458,8 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     const [firstPost] = postDetails;
     const { settings } = firstPost;
 
+    this.checkLocationId(id);
+
     // Build the local post request body
     const postBody: any = {
       languageCode: 'en',
@@ -461,8 +490,11 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
       ];
     }
 
-    // Add event details if it's an event post
-    if (settings?.topicType === 'EVENT' && settings?.eventTitle) {
+    // Google requires the event object (title + schedule) for both EVENT and OFFER posts
+    if (
+      (settings?.topicType === 'EVENT' || settings?.topicType === 'OFFER') &&
+      settings?.eventTitle
+    ) {
       postBody.event = {
         title: settings.eventTitle,
         schedule: {
@@ -578,6 +610,8 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     date: number,
     offset = 0
   ): Promise<AnalyticsData[]> {
+    this.checkLocationId(id);
+
     try {
       // offset moves the window back, its length stays `date` days. Both
       // dates are inclusive, so an earlier window ends the day before.

@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
+import { Response } from 'express';
 import { Provider, User } from '@prisma/client';
+import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
@@ -62,6 +64,32 @@ export class AuthService {
           throw new Error('Registration is disabled');
         }
 
+        if (addToOrg && typeof addToOrg !== 'boolean') {
+          const invited =
+            await this._organizationService.createInvitedUserInOrg(
+              body,
+              ip,
+              userAgent,
+              addToOrg
+            );
+          if (invited) {
+            this._attributionService
+              .lead(invited.user, body.attribution)
+              .catch((err) => {});
+            this.trackRegistration(invited.user, ip, userAgent, pixel);
+            const obj = {
+              addedOrg: invited.userOrganization,
+              jwt: await this.jwt(invited.user),
+            };
+            await this._emailService.sendEmailSync(
+              body.email,
+              'Activate your account',
+              `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">here</a> to activate your account`
+            );
+            return obj;
+          }
+        }
+
         const create = await this._organizationService.createOrgAndUser(
           body,
           ip,
@@ -121,24 +149,63 @@ export class AuthService {
       return { addedOrg, jwt: await this.jwt(user) };
     }
 
-    const user = await this.loginOrRegisterProvider(
+    const { user, joinedOrg, skipJoin } = await this.loginOrRegisterProvider(
       provider,
       body as CreateOrgUserDto,
       ip,
       userAgent,
-      pixel
+      pixel,
+      addToOrg
     );
 
-    const addedOrg =
-      addToOrg && typeof addToOrg !== 'boolean'
-        ? await this._organizationService.addUserToOrg(
-            user.id,
-            addToOrg.id,
-            addToOrg.orgId,
-            addToOrg.role
-          )
-        : false;
+    const addedOrg = skipJoin
+      ? joinedOrg || false
+      : addToOrg && typeof addToOrg !== 'boolean'
+      ? await this._organizationService.addUserToOrg(
+          user.id,
+          addToOrg.id,
+          addToOrg.orgId,
+          addToOrg.role
+        )
+      : false;
     return { addedOrg, jwt: await this.jwt(user) };
+  }
+
+  // Handles the `org` invite token cookie at an auth event (register/login/
+  // oauth). The token is single-use: if it was expired/invalid, flag it so the
+  // frontend can show an "invitation expired" toast to the (late) invitee; then
+  // always clear the cookie so it can't leak to the next user who signs in on
+  // the same browser (e.g. the inviting org owner).
+  public consumeOrgInviteCookie(
+    orgCookie: string | undefined,
+    getOrgFromCookie: ReturnType<AuthService['getOrgFromCookie']>,
+    response: Response
+  ) {
+    if (!orgCookie) {
+      return;
+    }
+
+    if (!getOrgFromCookie) {
+      response.cookie('invitation', 'expired', {
+        domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
+        ...(!process.env.NOT_SECURED
+          ? {
+              secure: true,
+              sameSite: 'none',
+            }
+          : {}),
+        expires: dayjs().add(1, 'day').toDate(),
+      });
+    }
+
+    response.clearCookie('org', {
+      ...(!process.env.NOT_SECURED
+        ? {
+            path: '/',
+            domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
+          }
+        : {}),
+    });
   }
 
   public getOrgFromCookie(cookie?: string) {
@@ -174,7 +241,8 @@ export class AuthService {
     body: CreateOrgUserDto,
     ip: string,
     userAgent: string,
-    pixel?: ReturnType<TrackService['identify']>
+    pixel?: ReturnType<TrackService['identify']>,
+    addToOrg?: boolean | { orgId: string; role: 'USER' | 'ADMIN'; id: string }
   ) {
     const providerInstance = this._providerManager.getProvider(provider);
     const providerToken = await this.loadProviderToken(
@@ -192,11 +260,57 @@ export class AuthService {
       provider
     );
     if (user) {
-      return user;
+      return { user, skipJoin: false };
     }
 
     if (!(await this.canRegister(provider))) {
       throw new Error('Registration is disabled');
+    }
+
+    if (addToOrg && typeof addToOrg !== 'boolean') {
+      const invited = await this._organizationService.createInvitedUserInOrg(
+        {
+          company: body.company,
+          email: providerUser.email,
+          password: '',
+          provider,
+          providerId: providerUser.id,
+          datafast_visitor_id: body.datafast_visitor_id,
+        },
+        ip,
+        userAgent,
+        addToOrg
+      );
+
+      if (invited) {
+        this._track(
+          'register',
+          providerUser.email,
+          body.datafast_visitor_id
+        ).catch((err) => {});
+
+        this._attributionService
+          .lead(invited.user, body.attribution)
+          .catch((err) => {});
+
+        this.trackRegistration(invited.user, ip, userAgent, pixel);
+
+        await NewsletterService.register(providerUser.email);
+
+        try {
+          if (providerInstance?.postRegistration) {
+            await providerInstance.postRegistration(providerToken, invited.id);
+          }
+        } catch (err) {
+          // Don't fail registration if postRegistration fails
+        }
+
+        return {
+          user: invited.user,
+          joinedOrg: invited.userOrganization,
+          skipJoin: true,
+        };
+      }
     }
 
     const create = await this._organizationService.createOrgAndUser(
@@ -232,7 +346,7 @@ export class AuthService {
       // Don't fail registration if postRegistration fails
     }
 
-    return create.users[0].user;
+    return { user: create.users[0].user, skipJoin: false };
   }
 
   private async storeProviderToken(provider: string, token: string) {
@@ -393,14 +507,24 @@ export class AuthService {
       !redirectUri &&
       (!state || state !== stateCookie)
     ) {
-      throw new Error('Invalid state');
+      throw new HttpException('Invalid state', 400);
     }
 
     const providerInstance = this._providerManager.getProvider(provider);
-    const token = await providerInstance.getToken(code, redirectUri);
+    const token = await providerInstance
+      .getToken(code, redirectUri)
+      .catch((err) => {
+        if (String(err?.message).includes('invalid_grant')) {
+          throw new HttpException(
+            'Invalid or expired authorization code',
+            400
+          );
+        }
+        throw err;
+      });
     const user = await providerInstance.getUser(token);
     if (!user) {
-      throw new Error('Invalid user');
+      throw new HttpException('Invalid user', 400);
     }
     const checkExists = await this._userService.getUserByProvider(
       user.id,

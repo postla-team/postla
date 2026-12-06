@@ -104,12 +104,14 @@ const GmbSettings: FC = () => {
           />
         )}
 
-      {topicType === 'EVENT' && (
+      {(topicType === 'EVENT' || topicType === 'OFFER') && (
         <div className="flex flex-col gap-[10px] mt-[10px] p-[15px] border border-input rounded-[8px]">
-          <div className="text-[14px] font-medium mb-[5px]">Event Details</div>
+          <div className="text-[14px] font-medium mb-[5px]">
+            {topicType === 'OFFER' ? 'Offer Title & Schedule' : 'Event Details'}
+          </div>
           <Input
-            label="Event Title"
-            placeholder="Event name"
+            label={topicType === 'OFFER' ? 'Offer Title' : 'Event Title'}
+            placeholder={topicType === 'OFFER' ? 'Offer name' : 'Event name'}
             {...register('eventTitle')}
           />
           <div className="grid grid-cols-2 gap-[10px]">

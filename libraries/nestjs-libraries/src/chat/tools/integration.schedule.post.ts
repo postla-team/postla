@@ -91,6 +91,7 @@ A single LinkedIn post with one comment
 - postsAndComments array length will be one
 
 Do not use this to update or delete existing posts.
+Attachments must be the exact "path" values returned by uploadFromUrlTool or mediaListTool (or an existing media-library item). Call those tools first and wait for their result before calling this tool; file names are random and cannot be predicted or reused from earlier uploads. A post referencing a file that was never uploaded is rejected.
 On success, each item in output contains a previewUrl the user can open to see the post.
 If validation fails, the result contains output.errors describing what to fix; the call can be retried with corrected parameters.
 `,
@@ -128,7 +129,7 @@ If validation fails, the result contains output.errors describing what to fix; t
                     attachments: z
                       .array(attachment)
                       .describe(
-                        'The media of the post: either an uploaded media URL string, or { path, alt?, thumbnail?, thumbnailTimestamp? } where path is the uploaded media URL, alt is its alt text, thumbnail is the path of an uploaded jpeg/png (returned by uploadFromUrlTool) used as the video thumbnail / cover, and thumbnailTimestamp is the video frame to use as the cover, in milliseconds'
+                        'The media of the post: either an uploaded media URL string, or { path, alt?, thumbnail?, thumbnailTimestamp? } where path is the uploaded media URL, alt is its alt text, thumbnail is the path of an uploaded jpeg/png (returned by uploadFromUrlTool) used as the video thumbnail / cover, and thumbnailTimestamp is the video frame to use as the cover, in milliseconds. Pass exact "path" values returned by uploadFromUrlTool or mediaListTool (never guessed).'
                       ),
                   })
                 )
@@ -184,6 +185,17 @@ If validation fails, the result contains output.errors describing what to fix; t
               organizationId,
               platform.integrationId
             );
+
+          if (
+            !integrations[platform.integrationId] ||
+            integrations[platform.integrationId].deletedAt
+          ) {
+            throw new Error('Integration not found');
+          }
+
+          if (integrations[platform.integrationId].disabled) {
+            throw new Error('Integration is disabled');
+          }
 
           // Same server-side validation as the dashboard / public API
           // (settings DTO + media checkValidity + empty / too-long content).
@@ -248,10 +260,6 @@ If validation fails, the result contains output.errors describing what to fix; t
 
         for (const post of inputData.socialPost) {
           const integration = integrations[post.integrationId];
-
-          if (!integration) {
-            throw new Error('Integration not found');
-          }
 
           const output = await this._postsService.createPost(organizationId, {
             date: post.date,

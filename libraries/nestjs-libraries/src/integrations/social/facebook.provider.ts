@@ -68,6 +68,8 @@ const AI_DISCLOSURE_TIMEOUT = 30_000;
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
   identifier = 'facebook';
   name = 'Facebook Page';
+  toolTip =
+    'Your Facebook page selection is shared across all your Meta channels, check all relevant pages';
   isBetweenSteps = true;
   multiAdd = true;
   pageRequiredToPost = true;
@@ -80,7 +82,6 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     'pages_manage_posts',
     'pages_manage_engagement',
     'pages_read_engagement',
-    'read_insights',
   ];
   // automations: page webhooks and private replies to comments
   optionalScopes = ['pages_manage_metadata', 'pages_messaging'];
@@ -137,7 +138,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'refresh-token' as const,
         value:
-          'Postiz is not authorized to publish as this page, please reconnect the channel',
+          'Postla is not authorized to publish as this page, please reconnect the channel',
       };
     }
 
@@ -319,6 +320,21 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
+    if (body.indexOf('in order to impersonate it') > -1) {
+      return {
+        type: 'bad-body' as const,
+        value:
+          'Facebook rejected the post because your account is not an admin, editor or moderator of this Page (or the Page requires two-factor authentication on your Facebook account). Restore your role on the Page, then reconnect the channel.',
+      };
+    }
+    if (/"code":\s*190\b/.test(body)) {
+      return {
+        type: 'refresh-token' as const,
+        value:
+          'The Facebook access token is invalid, please reconnect the channel',
+      };
+    }
+
     if (status === 401) {
       return {
         type: 'bad-body' as const,
@@ -389,9 +405,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           `?client_id=${process.env.FACEBOOK_APP_ID}` +
           `&redirect_uri=${encodeURIComponent(
-            `${process.env.FRONTEND_URL}/integrations/social/facebook${
-              params.refresh ? `?refresh=${params.refresh}` : ''
-            }`
+            `${process.env.FRONTEND_URL}/integrations/social/facebook`
           )}` +
           `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
           `&code=${params.code}`
@@ -430,7 +444,6 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       name,
       accessToken: access_token,
       refreshToken: access_token,
-      expiresIn: dayjs().add(59, 'days').unix() - dayjs().unix(),
       picture: picture?.data?.url || '',
       username: '',
       scopes: permissions,
@@ -460,7 +473,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
     // Fetch pages the user explicitly shared during the OAuth dialog
     await fetchPaginated(
-      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
     );
 
     // Also fetch pages via Business Manager API to discover pages
@@ -476,7 +489,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
           for (const business of bizResponse.data) {
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/owned_pages?fields=id,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -484,7 +497,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
             try {
               await fetchPaginated(
-                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,username,name,access_token,picture.type(large)&limit=100&access_token=${accessToken}`
+                `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${business.id}/client_pages?fields=id,username,name,access_token,tasks,picture.type(large)&limit=100&access_token=${accessToken}`
               );
             } catch {
               // Continue with other businesses
@@ -498,10 +511,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     }
 
     // Pages listed without an access_token were never granted to the app in
-    // the Facebook dialog, so no page token can be issued for them
+    // the Facebook dialog, so no page token can be issued for them; pages
+    // without the CREATE_CONTENT task can't be published to by this user.
     return allPages.map((p: any) => ({
       ...p,
-      disabledReason: !p.access_token ? 'not_granted' : undefined,
+      disabledReason: !p.access_token
+        ? 'not_granted'
+        : p.tasks && !p.tasks.includes('CREATE_CONTENT')
+        ? 'no_publish_permission'
+        : undefined,
     }));
   }
 
@@ -665,6 +683,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                 body: JSON.stringify({
                   url: media.path,
                   published: false,
+                  ...(media.alt ? { alt_text_custom: media.alt } : {}),
                 }),
               },
               'upload photo story'
@@ -959,6 +978,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                     body: JSON.stringify({
                       url: media.path,
                       published: false,
+                      ...(media.alt ? { alt_text_custom: media.alt } : {}),
                     }),
                   },
                   'upload images slides'

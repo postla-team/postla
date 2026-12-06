@@ -20,6 +20,51 @@ function iteratorToStream(iterator: any) {
     },
   });
 }
+function resolveUploadFile(path?: string[]) {
+  const base = resolve(process.env.UPLOAD_DIRECTORY!);
+  const filePath = resolve(base, (path ?? []).join('/'));
+  // Confine reads to UPLOAD_DIRECTORY. resolve() collapses any `..` segments
+  // (including URL-decoded ones), so this blocks every path-traversal variant.
+  if (filePath !== base && !filePath.startsWith(base + sep)) {
+    return null;
+  }
+  try {
+    const fileStats = statSync(filePath);
+    if (!fileStats.isFile()) {
+      return null;
+    }
+    const contentType = mime.getType(filePath) || 'application/octet-stream';
+    return { filePath, fileStats, contentType };
+  } catch {
+    return null;
+  }
+}
+
+export const HEAD = async (
+  _request: NextRequest,
+  context: {
+    params: Promise<{
+      path?: string[];
+    }>;
+  }
+) => {
+  const { path } = await context.params;
+  const file = resolveUploadFile(path);
+  if (!file) {
+    return new NextResponse(null, { status: 404 });
+  }
+  return new Response(null, {
+    status: 200,
+    headers: {
+      'Content-Type': file.contentType,
+      'Content-Length': file.fileStats.size.toString(),
+      'Last-Modified': file.fileStats.mtime.toUTCString(),
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Accept-Ranges': 'bytes',
+    },
+  });
+};
+
 export const GET = async (
   request: NextRequest,
   context: {
@@ -29,15 +74,11 @@ export const GET = async (
   }
 ) => {
   const { path } = await context.params;
-  const base = resolve(process.env.UPLOAD_DIRECTORY!);
-  const filePath = resolve(base, (path ?? []).join('/'));
-  // Confine reads to UPLOAD_DIRECTORY. resolve() collapses any `..` segments
-  // (including URL-decoded ones), so this blocks every path-traversal variant.
-  if (filePath !== base && !filePath.startsWith(base + sep)) {
+  const file = resolveUploadFile(path);
+  if (!file) {
     return new NextResponse('Not found', { status: 404 });
   }
-  const fileStats = statSync(filePath);
-  const contentType = mime.getType(filePath) || 'application/octet-stream';
+  const { filePath, fileStats, contentType } = file;
 
   // Honor ranged requests: providers that push video in chunks (TikTok,
   // YouTube, LinkedIn, X) fetch byte windows with a Range header and reject

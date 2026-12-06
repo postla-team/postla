@@ -284,7 +284,12 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
                 }
               : {}),
             ...(firstPost.media?.length
-              ? { custom_thumbnail: firstPost.media[0].path }
+              ? {
+                  custom_thumbnail: firstPost.media[0].path,
+                  ...(firstPost.media[0].alt?.trim()
+                    ? { alt_text: firstPost.media[0].alt.trim() }
+                    : {}),
+                }
               : {}),
             nsfw: false,
           }),

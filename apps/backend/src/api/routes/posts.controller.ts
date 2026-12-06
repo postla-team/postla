@@ -36,13 +36,16 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { RealIP } from 'nestjs-real-ip';
 
+import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+
 @ApiTags('Posts')
 @Controller('/posts')
 export class PostsController {
   constructor(
     private _postsService: PostsService,
     private _agentGraphService: AgentGraphService,
-    private _shortLinkService: ShortLinkService
+    private _shortLinkService: ShortLinkService,
+    private _permissionsService: PermissionsService
   ) {}
 
   @Get('/:id/statistics')
@@ -253,6 +256,12 @@ export class PostsController {
       }
     }
 
+    await this._permissionsService.assertPostPlanLimits(org.id, {
+      type: rawBody?.type,
+      date: rawBody?.date,
+      posts: rawBody?.posts,
+    });
+
     const body = await this._postsService.mapTypeToPost(rawBody, org.id);
     return this._postsService.createPost(org.id, body, 'WEB');
   }
@@ -303,7 +312,7 @@ export class PostsController {
   }
 
   @Put('/:id/date')
-  changeDate(
+  async changeDate(
     @GetOrgFromRequest() org: Organization,
     @Param('id') id: string,
     @Body('date') date: string,
@@ -311,6 +320,10 @@ export class PostsController {
     // never requeue (and thereby republish) a post by accident
     @Body('action') action: 'schedule' | 'update' = 'update'
   ) {
+    await this._permissionsService.assertPostPlanLimits(org.id, {
+      type: 'schedule',
+      date,
+    });
     return this._postsService.changeDate(org.id, id, date, action);
   }
 

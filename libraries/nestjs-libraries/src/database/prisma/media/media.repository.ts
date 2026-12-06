@@ -4,7 +4,10 @@ import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/sa
 
 @Injectable()
 export class MediaRepository {
-  constructor(private _media: PrismaRepository<'media'>) {}
+  constructor(
+    private _media: PrismaRepository<'media'>,
+    private _post: PrismaRepository<'post'>
+  ) {}
 
   saveFile(org: string, fileName: string, filePath: string, originalName?: string) {
     return this._media.model.media.create({
@@ -82,6 +85,67 @@ export class MediaRepository {
         id,
       },
     });
+  }
+
+  getExistingMediaPaths(org: string, paths: string[]) {
+    const names = paths
+      .map((p) => p.split('?')[0].split('/').pop())
+      .filter((n): n is string => Boolean(n));
+    return this._media.model.media.findMany({
+      where: {
+        organizationId: org,
+        OR: [
+          { path: { in: paths } },
+          ...(names.length ? [{ name: { in: names } }] : []),
+        ],
+      },
+      select: {
+        name: true,
+        path: true,
+      },
+    });
+  }
+
+  getMediaByIdForOrg(org: string, id: string) {
+    return this._media.model.media.findFirst({
+      where: {
+        id,
+        organizationId: org,
+      },
+      select: {
+        id: true,
+        name: true,
+        path: true,
+        thumbnail: true,
+      },
+    });
+  }
+
+  async isPathStillReferenced(
+    org: string,
+    path: string,
+    excludeMediaId: string
+  ): Promise<boolean> {
+    const [mediaCount, postCount] = await Promise.all([
+      this._media.model.media.count({
+        where: {
+          organizationId: org,
+          deletedAt: null,
+          id: { not: excludeMediaId },
+          OR: [{ path }, { thumbnail: path }],
+        },
+      }),
+      this._post.model.post.count({
+        where: {
+          organizationId: org,
+          deletedAt: null,
+          state: { in: ['QUEUE', 'DRAFT'] },
+          image: { contains: path },
+        },
+      }),
+    ]);
+
+    return mediaCount > 0 || postCount > 0;
   }
 
   deleteMedia(org: string, id: string) {

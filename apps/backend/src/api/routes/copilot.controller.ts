@@ -20,13 +20,16 @@ import { MastraAgent } from '@ag-ui/mastra';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
-import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
-import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import {
+  ByokAiService,
+  createByokOpenAIClient,
+} from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 
 export type ChannelsContext = {
   integrations: string;
   organization: string;
   ui: string;
+  aiConfig?: string;
 };
 
 // the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
@@ -43,15 +46,23 @@ const copilotCors = () => ({
 export class CopilotController {
   constructor(
     private _subscriptionService: SubscriptionService,
-    private _mastraService: MastraService
+    private _mastraService: MastraService,
+    private _byokAiService: ByokAiService
   ) {}
   @Post('/chat')
-  chatAgent(@Req() req: Request, @Res() res: Response) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+  async chatAgent(
+    @Req() req: Request,
+    @Res() res: Response,
+    @GetOrgFromRequest() organization: Organization
+  ) {
+    const creds = await this._byokAiService.getResolvedCredentials(
+      organization.id
+    );
+    if (!creds) {
+      res.status(400).json({
+        error: 'AI_NOT_CONFIGURED',
+        message: 'Configure an AI provider in Settings → AI Provider.',
+      });
       return;
     }
 
@@ -60,7 +71,9 @@ export class CopilotController {
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
+        openai: createByokOpenAIClient(creds),
+        model: creds.model,
+        keepSystemRole: true,
       }),
     });
 
@@ -68,17 +81,19 @@ export class CopilotController {
   }
 
   @Post('/agent')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async agent(
     @Req() req: Request,
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+    const creds = await this._byokAiService.getResolvedCredentials(
+      organization.id
+    );
+    if (!creds) {
+      res.status(400).json({
+        error: 'AI_NOT_CONFIGURED',
+        message: 'Configure an AI provider in Settings → AI Provider.',
+      });
       return;
     }
     const mastra = await this._mastraService.mastra();
@@ -90,6 +105,7 @@ export class CopilotController {
 
     requestContext.set('organization', JSON.stringify(organization));
     requestContext.set('ui', 'true');
+    requestContext.set('aiConfig', JSON.stringify(creds));
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,
@@ -106,7 +122,9 @@ export class CopilotController {
       cors: copilotCors(),
       runtime,
       serviceAdapter: new OpenAIAdapter({
-        model: 'gpt-6.2-sol',
+        openai: createByokOpenAIClient(creds),
+        model: creds.model,
+        keepSystemRole: true,
       }),
     });
 
@@ -126,7 +144,6 @@ export class CopilotController {
   }
 
   @Get('/:thread/list')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async getMessagesList(
     @GetOrgFromRequest() organization: Organization,
     @Param('thread') threadId: string
@@ -145,22 +162,26 @@ export class CopilotController {
   }
 
   @Get('/list')
-  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async getList(@GetOrgFromRequest() organization: Organization) {
-    const mastra = await this._mastraService.mastra();
-    const memory = await mastra.getAgent('postiz').getMemory();
-    const list = await memory.listThreads({
-      filter: { resourceId: organization.id },
-      perPage: 100000,
-      page: 0,
-      orderBy: { field: 'createdAt', direction: 'DESC' },
-    });
+    try {
+      const mastra = await this._mastraService.mastra();
+      const memory = await mastra.getAgent('postiz').getMemory();
+      const list = await memory.listThreads({
+        filter: { resourceId: organization.id },
+        perPage: 100000,
+        page: 0,
+        orderBy: { field: 'createdAt', direction: 'DESC' },
+      });
 
-    return {
-      threads: list.threads.map((p) => ({
-        id: p.id,
-        title: p.title,
-      })),
-    };
+      return {
+        threads: list.threads.map((p) => ({
+          id: p.id,
+          title: p.title,
+        })),
+      };
+    } catch (err) {
+      Logger.warn(`Could not list threads for org ${organization.id}: ${err}`);
+      return { threads: [] };
+    }
   }
 }

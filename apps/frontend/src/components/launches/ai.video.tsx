@@ -35,7 +35,7 @@ export const Modal: FC<{
     ).json();
   }, []);
 
-  const { data } = useSWR('copilot-credits', loadCredits);
+  const { data } = useSWR('copilot-credits-ai_videos', loadCredits);
 
   const generate = useCallback(async () => {
     await fetch(`/media/generate-video/${type.identifier}/allowed`);

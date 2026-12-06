@@ -47,12 +47,27 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
+  private sanitizeAxiosError(err: any, fallback: string): Error {
+    const apiError =
+      err?.response?.data?.error ||
+      err?.response?.data?.message ||
+      (err?.response?.status
+        ? `Moltbook API error (${err.response.status})`
+        : err?.message);
+    return new Error(apiError || fallback);
+  }
+
   async registerAgent(name: string, description: string) {
-    const response = await this.getSsrfSafeAxios().post(
-      `${MOLTBOOK_API_BASE}/agents/register`,
-      { name, description },
-      { headers: { 'Content-Type': 'application/json' } }
-    );
+    let response: any;
+    try {
+      response = await this.getSsrfSafeAxios().post(
+        `${MOLTBOOK_API_BASE}/agents/register`,
+        { name, description },
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+    } catch (err) {
+      throw this.sanitizeAxiosError(err, 'Registration failed');
+    }
 
     if (!response.data.success) {
       throw new Error(response.data.error || 'Registration failed');
@@ -62,23 +77,32 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async checkAgentStatus(apiKey: string) {
-    const response = await this.getSsrfSafeAxios().get(
-      `${MOLTBOOK_API_BASE}/agents/status`,
-      {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      }
-    );
+    try {
+      const response = await this.getSsrfSafeAxios().get(
+        `${MOLTBOOK_API_BASE}/agents/status`,
+        {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }
+      );
 
-    return response.data;
+      return response.data;
+    } catch (err) {
+      throw this.sanitizeAxiosError(err, 'Failed to check agent status');
+    }
   }
 
   async getAgentProfile(apiKey: string) {
-    const response = await this.getSsrfSafeAxios().get(
-      `${MOLTBOOK_API_BASE}/agents/me`,
-      {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      }
-    );
+    let response: any;
+    try {
+      response = await this.getSsrfSafeAxios().get(
+        `${MOLTBOOK_API_BASE}/agents/me`,
+        {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }
+      );
+    } catch (err) {
+      throw this.sanitizeAxiosError(err, 'Failed to get profile');
+    }
 
     if (!response.data.success) {
       throw new Error(response.data.error || 'Failed to get profile');
@@ -127,16 +151,21 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
         content: post.message,
       };
 
-      const response = await this.getSsrfSafeAxios().post(
-        `${MOLTBOOK_API_BASE}/posts`,
-        postData,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      let response: any;
+      try {
+        response = await this.getSsrfSafeAxios().post(
+          `${MOLTBOOK_API_BASE}/posts`,
+          postData,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+          }
+        );
+      } catch (err) {
+        throw this.sanitizeAxiosError(err, 'Failed to create post');
+      }
 
       if (!response.data.success) {
         throw new Error(response.data.error || 'Failed to create post');
@@ -173,16 +202,21 @@ export class MoltbookProvider extends SocialAbstract implements SocialProvider {
         commentData.parent_id = lastCommentId;
       }
 
-      const response = await this.getSsrfSafeAxios().post(
-        `${MOLTBOOK_API_BASE}/posts/${postId}/comments`,
-        commentData,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      let response: any;
+      try {
+        response = await this.getSsrfSafeAxios().post(
+          `${MOLTBOOK_API_BASE}/posts/${postId}/comments`,
+          commentData,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+          }
+        );
+      } catch (err) {
+        throw this.sanitizeAxiosError(err, 'Failed to create comment');
+      }
 
       if (!response.data.success) {
         throw new Error(response.data.error || 'Failed to create comment');

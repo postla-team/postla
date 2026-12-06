@@ -463,6 +463,9 @@ export class StripeService extends PaymentProviderAbstract {
 
   async prorate(organizationId: string, body: BillingSubscribeDto) {
     const org = await this._organizationService.getOrgById(organizationId);
+    if (org?.paymentId && !org.paymentId.startsWith('cus_')) {
+      return { price: 0 };
+    }
     const customer = await this.createOrGetCustomer(org!);
     const priceData = pricing[body.billing];
     const allProducts = await stripe.products.list({
@@ -663,7 +666,7 @@ export class StripeService extends PaymentProviderAbstract {
     // getOrgById must not filter deletedAt, this can run for an organization
     // that was already soft deleted by an account deletion
     const org = await this._organizationService.getOrgById(organizationId);
-    if (!org?.paymentId) {
+    if (!org?.paymentId || !org.paymentId.startsWith('cus_')) {
       return;
     }
 
@@ -877,11 +880,17 @@ export class StripeService extends PaymentProviderAbstract {
 
   async portalLink(organizationId: string) {
     const customer = await this.getCustomerByOrganizationId(organizationId);
+    if (!customer || !customer.startsWith('cus_')) {
+      throw new BadRequestException('No Stripe customer for this organization');
+    }
     return this.createBillingPortalLink(customer);
   }
 
   async getRenewalDate(organizationId: string) {
     const customer = await this.getCustomerByOrganizationId(organizationId);
+    if (!customer || !customer.startsWith('cus_')) {
+      return { renewsAt: null, trialing: false };
+    }
     const [sub] = await this.getLiveSubscriptions(customer);
     const trialing = sub?.status === 'trialing';
     return {
@@ -937,6 +946,9 @@ export class StripeService extends PaymentProviderAbstract {
   }
 
   async finishTrial(organization: Organization) {
+    if (!organization?.paymentId?.startsWith('cus_')) {
+      return { requiresAction: false };
+    }
     const list = (
       await stripe.subscriptions.list({
         customer: organization.paymentId,
@@ -1005,7 +1017,7 @@ export class StripeService extends PaymentProviderAbstract {
 
   async checkDiscount(organization: Organization) {
     const customer = organization.paymentId;
-    if (!process.env.STRIPE_DISCOUNT_ID || !customer) {
+    if (!process.env.STRIPE_DISCOUNT_ID || !customer || !customer.startsWith('cus_')) {
       return false;
     }
 
@@ -1045,6 +1057,9 @@ export class StripeService extends PaymentProviderAbstract {
 
   async applyDiscount(organization: Organization) {
     const customer = organization.paymentId;
+    if (!customer || !customer.startsWith('cus_')) {
+      return false;
+    }
     const check = await this.checkDiscount(organization);
     if (!check) {
       return false;
@@ -1698,7 +1713,7 @@ export class StripeService extends PaymentProviderAbstract {
 
   async getCharges(organizationId: string) {
     const org = await this._organizationService.getOrgById(organizationId);
-    if (!org?.paymentId) {
+    if (!org?.paymentId || !org.paymentId.startsWith('cus_')) {
       return [];
     }
 
@@ -1804,6 +1819,11 @@ export class StripeService extends PaymentProviderAbstract {
     const org = await this._organizationService.getOrgById(organizationId);
     if (!org?.paymentId) {
       throw new Error('No payment customer found for this organization');
+    }
+    if (!org.paymentId.startsWith('cus_')) {
+      throw new BadRequestException(
+        'Admin-granted subscription; use remove-subscription instead'
+      );
     }
 
     const customer = org.paymentId;
