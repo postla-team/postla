@@ -53,7 +53,7 @@ export const pricing: PricingInterface = {
     autoPost: false,
     generate_videos: 0,
     clipping_minutes: 0,
-    automation_runs: 0,
+    automation_runs: FREE_PLAN_LIMITS.maxAutomationRunsPerMonth,
     max_upload_size_mb: FREE_PLAN_LIMITS.maxUploadSizeMb,
     max_image_size_mb: FREE_PLAN_LIMITS.maxImageSizeMb,
     max_storage_mb: FREE_PLAN_LIMITS.maxStorageMb,

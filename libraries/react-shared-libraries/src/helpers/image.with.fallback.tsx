@@ -9,19 +9,20 @@ interface ImageSrc {
 }
 const ImageWithFallback: FC<ImageSrc> = (props) => {
   const { src, fallbackSrc, ...rest } = props;
-  const [imgSrc, setImgSrc] = useState(src);
+  const resolvedSrc = src || fallbackSrc;
+  const [imgSrc, setImgSrc] = useState(resolvedSrc);
   useEffect(() => {
-    if (src !== imgSrc) {
-      setImgSrc(src);
-    }
-  }, [src]);
+    setImgSrc(src || fallbackSrc);
+  }, [src, fallbackSrc]);
   return (
     <SafeImage
       alt=""
       {...rest}
       src={imgSrc}
       onError={() => {
-        setImgSrc(fallbackSrc);
+        if (imgSrc !== fallbackSrc) {
+          setImgSrc(fallbackSrc);
+        }
       }}
     />
   );

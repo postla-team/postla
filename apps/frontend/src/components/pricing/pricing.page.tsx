@@ -95,6 +95,10 @@ export const PricingPage: FC<{
       )} depolama (${FREE_PLAN_LIMITS.mediaRetentionDays} gün)`
     ),
     t('pricing_feat_free_calendar', 'Görsel takvim ve canlı önizleme'),
+    t(
+      'pricing_feat_free_automations',
+      `Aylık ${FREE_PLAN_LIMITS.maxAutomationRunsPerMonth} yorum → otomatik DM (Instagram & Facebook)`
+    ),
   ];
 
   const handleJoinEarlyAccess = (tierId: PaidPlanTier) => {
@@ -304,7 +308,7 @@ export const PricingPage: FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-[16px] gap-y-[8px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-[16px] gap-y-[8px]">
             {freeFeatures.map((feat) => (
               <div
                 key={feat}

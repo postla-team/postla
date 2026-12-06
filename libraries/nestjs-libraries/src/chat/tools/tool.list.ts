@@ -19,6 +19,11 @@ import { PostsListTool } from '@gitroom/nestjs-libraries/chat/tools/posts.list.t
 import { PostSettingsTool } from '@gitroom/nestjs-libraries/chat/tools/post.settings.tool';
 import { PostAttachmentsTool } from '@gitroom/nestjs-libraries/chat/tools/post.attachments.tool';
 import { PostRescheduleTool } from '@gitroom/nestjs-libraries/chat/tools/post.reschedule.tool';
+import { PostUpdateContentTool } from '@gitroom/nestjs-libraries/chat/tools/post.update.content.tool';
+import { PostStateTool } from '@gitroom/nestjs-libraries/chat/tools/post.state.tool';
+import { FindNextSlotTool } from '@gitroom/nestjs-libraries/chat/tools/find.next.slot.tool';
+import { AccountUsageTool } from '@gitroom/nestjs-libraries/chat/tools/account.usage.tool';
+import { AutomationsTool } from '@gitroom/nestjs-libraries/chat/tools/automations.tool';
 import { DeletePostTool } from '@gitroom/nestjs-libraries/chat/tools/delete.post.tool';
 import { IntegrationAnalyticsTool } from '@gitroom/nestjs-libraries/chat/tools/integration.analytics.tool';
 import { PostAnalyticsTool } from '@gitroom/nestjs-libraries/chat/tools/post.analytics.tool';
@@ -37,6 +42,11 @@ export const toolList = [
   PostSettingsTool,
   PostAttachmentsTool,
   PostRescheduleTool,
+  PostUpdateContentTool,
+  PostStateTool,
+  FindNextSlotTool,
+  AccountUsageTool,
+  AutomationsTool,
   DeletePostTool,
   IntegrationAnalyticsTool,
   PostAnalyticsTool,

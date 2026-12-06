@@ -118,6 +118,12 @@ If validation fails, the result contains output.errors describing what to fix; t
                 .describe(
                   'The type of the post, if we pass now, we should pass the current date also'
                 ),
+              automationId: z
+                .string()
+                .optional()
+                .describe(
+                  'Optional comment-to-DM automation id (from automationsTool) to attach to this post'
+                ),
               postsAndComments: z
                 .array(
                   z.object({
@@ -270,6 +276,9 @@ If validation fails, the result contains output.errors describing what to fix; t
               {
                 integration,
                 group: makeId(10),
+                ...(post.automationId
+                  ? { automationId: post.automationId }
+                  : {}),
                 settings: post.settings.reduce(
                   (acc: AllProvidersSettings, s: { key: string; value: any }) => ({
                     ...acc,

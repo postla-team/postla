@@ -14,7 +14,15 @@ const SafeImage: FC<SafeImageProps> = ({
   height,
   className,
   style,
-  ...rest
+  onError,
+  onLoad,
+  loading,
+  decoding,
+  referrerPolicy,
+  crossOrigin,
+  title,
+  id,
+  draggable,
 }) => {
   return (
     <img
@@ -24,6 +32,15 @@ const SafeImage: FC<SafeImageProps> = ({
       height={typeof height === 'number' ? height : undefined}
       className={className}
       style={style}
+      onError={onError}
+      onLoad={onLoad}
+      loading={loading}
+      decoding={decoding}
+      referrerPolicy={referrerPolicy}
+      crossOrigin={crossOrigin}
+      title={title}
+      id={id}
+      draggable={draggable}
     />
   );
 };

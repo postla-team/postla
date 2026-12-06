@@ -1240,5 +1240,7 @@
   "select_or_upload_pictures_max_prefix": "Select or upload media (max per file:",
   "billing_max_video_upload": "max video upload per file",
   "billing_media_storage": "media library storage",
-  "early_access_trigger_ai_quota": "Upgrade your plan for a higher monthly built-in AI quota, or connect your own API key under Settings → AI Provider for unlimited usage."
+  "early_access_trigger_ai_quota": "Upgrade your plan for a higher monthly built-in AI quota, or connect your own API key under Settings → AI Provider for unlimited usage.",
+  "pricing_feat_free_automations": "50 comment → auto-DM runs per month (Instagram & Facebook)",
+  "early_access_trigger_automation_quota": "Upgrade your plan for a higher monthly comment → auto-DM quota (1,000 – 30,000/mo)."
 }

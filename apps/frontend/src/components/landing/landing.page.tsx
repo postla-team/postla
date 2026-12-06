@@ -37,9 +37,9 @@ const CAPABILITIES = [
   },
   {
     tag: 'AI & AUTOMATION',
-    title: 'AI Studio & MCP Server',
+    title: 'Comment-to-DM & AI Studio',
     description:
-      'Connect AI assistants such as Claude via OAuth 2.0 protected MCP endpoints to draft, inspect connected channels, and schedule approved content.',
+      'Automatically reply to Instagram & Facebook comments and send private DMs based on keywords, or connect AI assistants such as Claude via OAuth 2.0 MCP endpoints to draft and schedule approved content.',
   },
 ] as const;
 

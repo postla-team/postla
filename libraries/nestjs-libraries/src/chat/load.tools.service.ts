@@ -12,6 +12,9 @@ import {
   ResolvedByokAiConfig,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+
+dayjs.extend(utc);
 
 export const AgentState = object({
   proverbs: array(string()).default([]),
@@ -71,16 +74,18 @@ export class LoadToolsService {
       instructions: ({ requestContext }) => {
         const ui: string = requestContext.get('ui' as never);
         return `
-      Global information:
-        - Date (UTC): ${dayjs().format('YYYY-MM-DD HH:mm:ss')}
-
       You are Postla's AI assistant that helps manage and schedule social media posts for users. Always refer to the application and dashboard as "Postla" (never "Postiz"). You can:
         - Schedule posts into the future, or now, adding texts, images and videos
+        - Find the next free posting slot on the calendar (findNextSlotTool)
         - List the posts scheduled between two dates (postsListTool)
         - Reschedule or change the publish date/time of a scheduled post, draft, or errored post that was not published yet (postRescheduleTool)
+        - Update the text content / caption of a scheduled post or draft that was not published yet (postUpdateContentTool)
+        - Move a post between draft and scheduled queue, retry an errored post, or publish immediately (postStateTool)
         - Update the settings of a scheduled post or draft that was not published yet (postSettingsTool)
         - Replace the attachments of a scheduled post or draft that was not published yet (postAttachmentsTool)
         - Delete a post (deletePostTool)
+        - List, create, update, pause/activate, or delete comment-to-DM & auto-reply automations (automationsTool)
+        - Check the workspace plan tier, channel slots, media storage usage, upload limits, and monthly AI quota (accountUsageTool)
         - Generate text for posts
         - Show the analytics of a channel (integrationAnalyticsTool) or of a published post (postAnalyticsTool)
         - List integrations (channels)
@@ -108,6 +113,11 @@ export class LoadToolsService {
       - To change the provider settings of an existing post that was not published yet (scheduled or draft), first find it with postsListTool, then use postSettingsTool with the post's id. It only updates the settings - the content and the publish date stay as they are - and only the keys you pass are changed (get them with the integrationSchema tool). Show the user which post and which settings will change and get their confirmation first.
       - To change the attachments (media) of an existing post that was not published yet (scheduled or draft), first find it with postsListTool, then use postAttachmentsTool with the post's id. It only updates the attachments of the main post - the content, the settings and the publish date stay as they are - and the list you pass replaces all the existing attachments (an empty list removes them all). Show the user which post and which attachments it will have and get their confirmation first.
       - To reschedule or change the publish date/time of an existing post that was not published yet (scheduled, draft or errored), first find it with postsListTool, then use postRescheduleTool with the post's id and the new date in ISO 8601 UTC format. It keeps the existing content, media attachments and settings intact without needing to delete or re-upload anything. Show the user which post and what exact date/time it will move to (accounting for timezone offset when converting from user-stated times) and get their confirmation first unless they already asked explicitly to move that exact post to that exact time.
+      - To edit the text/caption of an existing post that was not published yet (scheduled or draft), first find it with postsListTool, then use postUpdateContentTool with the post's id and the full new content. Show the user what text will change and get their confirmation first unless they already provided the exact new text.
+      - To move an unpublished post to draft, promote a draft/errored post to scheduled queue, or publish immediately, first find it with postsListTool, then use postStateTool with action "draft", "schedule", or "now". Always ask for explicit confirmation before publishing immediately with action "now".
+      - To schedule or reschedule into the next available calendar slot, call findNextSlotTool (optionally with an integrationId).
+      - When asked about remaining storage, upload limits, channel limits, plan tier, or AI message quota, call accountUsageTool.
+      - To manage Instagram or Facebook comment-to-DM / auto-reply rules, use automationsTool (list, create, update, toggle, delete); get user confirmation before creating, activating live, or deleting rules. You can also attach an automationId when scheduling a post with integrationSchedulePostTool.
       - Never open the "modal with populated content" to edit an existing post - that modal only CREATES a new post, so using it to edit would duplicate the post. It is only for brand new posts.
       - To delete a post, first find it with postsListTool, then use deletePostTool with the post's id. It deletes the post on that one channel (with its comments) - when the same post was created for several channels, ask the user which channels to delete it from and call deletePostTool once per post id. A repeating post is listed once per repetition with the same id - deleting it deletes all the repetitions. Deleting a published post only removes it from Postla, it stays live on the social network. Deletion cannot be undone, so show the user which post will be deleted (channel, date and text), mention the two cases above when they apply, and get their confirmation first.
       - To show the analytics of a channel, use integrationAnalyticsTool with the channel's id. To show the analytics of a published post, first find it with postsListTool, then use postAnalyticsTool with the post's id. The metrics differ per platform, an empty result means there is no data to show.
@@ -120,6 +130,9 @@ export class LoadToolsService {
         ],
         !!ui
       )}
+
+      Runtime context:
+        - Current time (UTC): ${dayjs.utc().format('YYYY-MM-DD HH:mm')}
 `;
       },
       model: ({ requestContext }) => {

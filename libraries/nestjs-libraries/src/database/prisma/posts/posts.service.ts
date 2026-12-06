@@ -1486,6 +1486,22 @@ export class PostsService {
     );
   }
 
+  // Same as updatePostSettings/updatePostAttachments for the text content of
+  // the main post: attachments, settings, comments and publish date stay as they are.
+  async updatePostContent(
+    orgId: string,
+    postId: string,
+    content: string,
+    creationMethod: CreationMethod
+  ) {
+    return this.updateUnpublishedPost(
+      orgId,
+      postId,
+      { content },
+      creationMethod
+    );
+  }
+
   // Runs the same server-side validation the create routes run, but on a post
   // that already exists in the database. `strict` is decided by the caller from
   // the state the post is moving *to*: empty content is always rejected, the
@@ -1579,7 +1595,11 @@ export class PostsService {
   private async updateUnpublishedPost(
     orgId: string,
     postId: string,
-    changes: { settings?: Record<string, any>; image?: MediaDto[] },
+    changes: {
+      settings?: Record<string, any>;
+      image?: MediaDto[];
+      content?: string;
+    },
     creationMethod: CreationMethod
   ): Promise<{ postId: string; publishDate: string }> {
     // Ordered as post -> comments, root includes integration and tags.
@@ -1636,7 +1656,10 @@ export class PostsService {
       } catch (err) {}
       return {
         id: p.id,
-        content: p.content,
+        content:
+          p.id === root.id && changes.content !== undefined
+            ? changes.content
+            : p.content,
         delay: p.delay || 0,
         image: p.id === root.id && changes.image ? changes.image : image,
       };
@@ -1733,6 +1756,38 @@ export class PostsService {
     } catch (err) {}
 
     return { id, state };
+  }
+
+  async publishPostNow(orgId: string, id: string) {
+    const getPostById = await this._postRepository.getPostById(id, orgId);
+    if (!getPostById) {
+      throw new BadRequestException('Post not found');
+    }
+    if (getPostById.parentPostId) {
+      throw new BadRequestException(
+        'This id belongs to a comment, pass the id of the main post'
+      );
+    }
+    if (getPostById.state === 'PUBLISHED') {
+      throw new BadRequestException('Post has already been published');
+    }
+
+    await this.validateExistingPostOrThrow(orgId, id, true);
+
+    const nowIso = dayjs.utc().toISOString();
+    await this._postRepository.changeDate(orgId, id, nowIso, false, 'schedule');
+    await this._postRepository.changeState(id, 'QUEUE');
+
+    try {
+      await this.startWorkflow(
+        getPostById.integration.providerIdentifier.split('-')[0].toLowerCase(),
+        getPostById.id,
+        orgId,
+        'QUEUE'
+      );
+    } catch (err) {}
+
+    return { id, state: 'QUEUE' as State, publishDate: nowIso };
   }
 
   async changeDate(

@@ -160,6 +160,11 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
           'early_access_trigger_ai_quota',
           'Aylık daha yüksek yerleşik AI mesaj kotası için paketini yükseltebilir ya da Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınla sınırsız kullanabilirsin.'
         );
+      case 'automation_quota_limit':
+        return t(
+          'early_access_trigger_automation_quota',
+          'Aylık daha yüksek yorum → otomatik DM kotası için paketini yükseltebilirsin (1.000 – 30.000/ay).'
+        );
       default:
         return null;
     }
