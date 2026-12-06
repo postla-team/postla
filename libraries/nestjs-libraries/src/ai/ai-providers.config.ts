@@ -86,7 +86,7 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     badge: 'Ücretsiz Flash · 131K',
     description:
       'Kredi kartı gerektirmeden 131K bağlamlı GLM-4.7-Flash modelini ücretsiz kullanın (veri eğitimi yok).',
-    baseUrl: 'https://z.ai/api/paas/v4',
+    baseUrl: 'https://api.z.ai/api/paas/v4',
     docsUrl: 'https://z.ai/manage-apikey/apikey-list',
     docsLabel: 'z.ai',
     defaultModel: 'glm-4.7-flash',
