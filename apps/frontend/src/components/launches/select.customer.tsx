@@ -1,7 +1,7 @@
 'use client';
 
 import { uniqBy } from 'lodash';
-import React, { FC, useCallback, useMemo, useRef, useState } from 'react';
+import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import clsx from 'clsx';
@@ -16,8 +16,15 @@ export const SelectCustomer: FC<{
   integrations: Integrations[];
   customer?: string;
   list?: boolean;
+  allowAll?: boolean;
 }> = (props) => {
-  const { onChange, integrations, customer: currentCustomer, list } = props;
+  const {
+    onChange,
+    integrations,
+    customer: currentCustomer,
+    list,
+    allowAll,
+  } = props;
   const { setCurrent } = useLaunchStore(
     useShallow((state) => ({
       setCurrent: state.setCurrent,
@@ -28,6 +35,10 @@ export const SelectCustomer: FC<{
   const [customer, setCustomer] = useState(currentCustomer || '');
   const [pos, setPos] = useState<any>({});
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    setCustomer(currentCustomer || '');
+  }, [currentCustomer]);
   const ref = useClickOutside(() => {
     if (open) {
       setOpen(false);
@@ -51,25 +62,36 @@ export const SelectCustomer: FC<{
 
   const selectCustomer = useCallback(
     (id: string) => () => {
-      toaster.show(
-        t('customer_socials_selected', 'Customer socials selected'),
-        'success'
-      );
+      if (!allowAll) {
+        toaster.show(
+          t('customer_socials_selected', 'Customer socials selected'),
+          'success'
+        );
+      }
       setCustomer(id);
       onChange(id);
       setOpen(false);
       setCurrent('global');
     },
-    [onChange]
+    [onChange, allowAll, toaster, t, setCurrent]
+  );
+
+  const customers = useMemo(
+    () =>
+      uniqBy(integrations, (u) => u?.customer?.name).filter(
+        (f) => f.customer?.name
+      ),
+    [integrations]
+  );
+
+  const selectedCustomerName = useMemo(
+    () => customers.find((p) => p.customer?.id === customer)?.customer?.name,
+    [customers, customer]
   );
 
   if (totalCustomers <= 1) {
     return null;
   }
-
-  const customers = uniqBy(integrations, (u) => u?.customer?.name).filter(
-    (f) => f.customer?.name
-  );
 
   if (list) {
     return (
@@ -77,6 +99,26 @@ export const SelectCustomer: FC<{
         <div className="text-[14px] font-[600] text-textItemBlur">
           {t('customers', 'Customers')}
         </div>
+        {allowAll && (
+          <div
+            onClick={selectCustomer('')}
+            className="min-h-[48px] flex items-center justify-between gap-[12px] cursor-pointer select-none"
+          >
+            <div className="text-[14px] font-[600] truncate">
+              {t('all_customers', 'All')}
+            </div>
+            <div
+              className={clsx(
+                'w-[24px] h-[24px] min-w-[24px] rounded-full border-[1.5px] flex justify-center items-center',
+                !customer ? 'border-[#FC69FF]' : 'border-newTextColor/20'
+              )}
+            >
+              {!customer && (
+                <div className="w-[12px] h-[12px] rounded-full bg-[#FC69FF]" />
+              )}
+            </div>
+          </div>
+        )}
         {customers.map((p) => {
           const selected = customer === p.customer?.id;
           return (
@@ -112,25 +154,47 @@ export const SelectCustomer: FC<{
         data-tooltip-content={t('select_customer_tooltip', 'Select Customer')}
         onClick={openClose}
         className={clsx(
-          'relative z-[20] cursor-pointer h-[42px] rounded-[8px] px-[12px] border flex items-center',
-          open ? 'border-[#612BD3]' : 'border-newColColor'
+          'relative z-[20] cursor-pointer h-[42px] rounded-[8px] px-[12px] border flex items-center gap-[6px]',
+          open || (allowAll && !!customer)
+            ? 'border-[#612BD3]'
+            : 'border-newColColor'
         )}
       >
         <UserIcon />
+        {allowAll && selectedCustomerName && (
+          <span className="max-w-[110px] truncate text-[13px] font-[500]">
+            {selectedCustomerName}
+          </span>
+        )}
       </div>
       {open && (
         <div
           style={pos}
-          className="flex flex-col fixed pt-[12px] bg-newBgColorInner menu-shadow min-w-[250px]"
+          className="flex flex-col fixed pt-[12px] pb-[8px] bg-newBgColorInner menu-shadow min-w-[250px] rounded-[8px] border border-newTableBorder"
         >
           <div className="text-[14px] font-[600] px-[12px] mb-[5px]">
             {t('customers', 'Customers')}
           </div>
+          {allowAll && (
+            <div
+              onClick={selectCustomer('')}
+              className={clsx(
+                'px-[12px] hover:bg-newBgColor text-[14px] font-[500] h-[34px] flex items-center cursor-pointer',
+                !customer && 'bg-boxFocused text-textItemFocused'
+              )}
+            >
+              {t('all_customers', 'All')}
+            </div>
+          )}
           {customers.map((p) => (
             <div
               onClick={selectCustomer(p.customer?.id)}
               key={p.customer?.id}
-              className="p-[12px] hover:bg-newBgColor text-[14px] font-[500] h-[32px] flex items-center"
+              className={clsx(
+                'px-[12px] hover:bg-newBgColor text-[14px] font-[500] h-[34px] flex items-center cursor-pointer',
+                customer === p.customer?.id &&
+                  'bg-boxFocused text-textItemFocused'
+              )}
             >
               {p.customer?.name}
             </div>

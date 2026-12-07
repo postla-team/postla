@@ -5,9 +5,12 @@ import {
   CustomVariables,
   useExtensionConnect,
 } from '@gitroom/frontend/components/launches/add.provider.component';
-import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { FC, MouseEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { capitalize, groupBy, orderBy } from 'lodash';
-import { CalendarWeekProvider } from '@gitroom/frontend/components/launches/calendar.context';
+import {
+  CalendarWeekProvider,
+  useCalendar,
+} from '@gitroom/frontend/components/launches/calendar.context';
 import { Filters } from '@gitroom/frontend/components/launches/filters';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -40,6 +43,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { FREE_PLAN_LIMITS } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import { CreateGroupModal } from '@gitroom/frontend/components/launches/create.group.modal';
 
 export const SVGLine = () => {
   return (
@@ -188,6 +192,7 @@ const EditPencil = () => {
 export const MenuGroupComponent: FC<
   MenuComponentInterface & {
     changeItemGroup: (id: string, group: string) => void;
+    hasNamedGroups: boolean;
     group: {
       id: string;
       name: string;
@@ -210,13 +215,32 @@ export const MenuGroupComponent: FC<
     refreshChannel,
     changeItemGroup,
     collapsed,
+    hasNamedGroups,
   } = props;
   const t = useT();
   const modals = useModals();
   const toaster = useToaster();
+  const calendar = useCalendar();
+  const storageKey = (group.id || 'ungrouped') + '_isOpen';
   const [isOpen, setIsOpen] = useState(
-    !!+(localStorage.getItem(group.name + '_isOpen') || '1')
+    !!+(localStorage.getItem(storageKey) || '1')
   );
+  const isFiltered = !!group.id && calendar.customer === group.id;
+
+  const toggleGroupFilter = useCallback(
+    (e: MouseEvent) => {
+      e.stopPropagation();
+      if (!group.id) return;
+      calendar.setFilters({
+        startDate: calendar.startDate,
+        endDate: calendar.endDate,
+        display: calendar.display as 'day' | 'week' | 'month' | 'list',
+        customer: isFiltered ? null : group.id,
+      });
+    },
+    [calendar, group.id, isFiltered]
+  );
+
   const editGroupName = useCallback(
     async (e: any) => {
       e.stopPropagation();
@@ -245,10 +269,10 @@ export const MenuGroupComponent: FC<
   const changeOpenClose = useCallback(
     (e: any) => {
       setIsOpen(!isOpen);
-      localStorage.setItem(group.name + '_isOpen', isOpen ? '0' : '1');
+      localStorage.setItem(storageKey, isOpen ? '0' : '1');
       e.stopPropagation();
     },
-    [isOpen]
+    [isOpen, storageKey]
   );
   const [collectedProps, drop] = useDrop(() => ({
     accept: 'menu',
@@ -279,14 +303,17 @@ export const MenuGroupComponent: FC<
       )}
       {!!group.name && (
         <div
-          className="flex items-center gap-[5px] cursor-pointer group"
+          className="flex items-center gap-[6px] cursor-pointer group"
           onClick={changeOpenClose}
         >
-          <div>
+          <div className="shrink-0">
             <OpenClose isOpen={isOpen} />
           </div>
           <div
-            className="line-clamp-1"
+            className={clsx(
+              'line-clamp-1 flex-1 min-w-0 text-[13px] font-[600]',
+              isFiltered && 'text-[#8C66FF]'
+            )}
             {...(collapsed
               ? {
                   'data-tooltip-id': 'tooltip',
@@ -297,12 +324,77 @@ export const MenuGroupComponent: FC<
             {group.name}
           </div>
           {!collapsed && (
-            <div
-              className="hidden group-hover:block hover:opacity-70"
-              onClick={editGroupName}
-            >
-              <EditPencil />
+            <div className="flex items-center gap-[4px] shrink-0">
+              <span className="text-[11px] px-[6px] py-[1px] rounded-full bg-newTableHeader text-textItemBlur">
+                {group.values.length}
+              </span>
+              <div
+                data-tooltip-id="tooltip"
+                data-tooltip-content={
+                  isFiltered
+                    ? t('clear_group_filter', 'Clear filter')
+                    : t('filter_by_group', 'Filter calendar by this group')
+                }
+                className={clsx(
+                  'transition-opacity p-[2px] rounded',
+                  isFiltered
+                    ? 'text-[#8C66FF] opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 text-textItemBlur hover:text-newTextColor'
+                )}
+                onClick={toggleGroupFilter}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                >
+                  <path
+                    d="M3 4H21L14 12.5V19L10 21V12.5L3 4Z"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <div
+                className="opacity-0 group-hover:opacity-100 hover:opacity-70 text-textItemBlur transition-opacity p-[2px]"
+                onClick={editGroupName}
+              >
+                <EditPencil />
+              </div>
             </div>
+          )}
+        </div>
+      )}
+      {!group.name && hasNamedGroups && (
+        <div
+          className="flex items-center gap-[6px] cursor-pointer group"
+          onClick={changeOpenClose}
+        >
+          <div className="shrink-0 text-textItemBlur">
+            <OpenClose isOpen={isOpen} />
+          </div>
+          <div
+            className="line-clamp-1 flex-1 min-w-0 text-[12px] font-[500] text-textItemBlur"
+            {...(collapsed
+              ? {
+                  'data-tooltip-id': 'tooltip',
+                  'data-tooltip-content': t(
+                    'ungrouped_channels',
+                    'Other channels'
+                  ),
+                }
+              : {})}
+          >
+            {t('ungrouped_channels', 'Other channels')}
+          </div>
+          {!collapsed && (
+            <span className="shrink-0 text-[11px] px-[6px] py-[1px] rounded-full bg-newTableHeader text-textItemBlur">
+              {group.values.length}
+            </span>
           )}
         </div>
       )}
@@ -484,6 +576,7 @@ export const LaunchesComponent = () => {
   const [reload, setReload] = useState(false);
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const [channelsOpen, setChannelsOpen] = useState(false);
+  const [channelQuery, setChannelQuery] = useState('');
   const [mode] = useCookie('mode', 'dark');
   const { isLoading, data: integrations, mutate } = useIntegrationList();
 
@@ -530,6 +623,10 @@ export const LaunchesComponent = () => {
       ['desc', 'asc', 'asc']
     );
   }, [validIntegrations]);
+  const hasNamedGroups = useMemo(() => {
+    return sortedIntegrations.some((i: any) => !!i?.customer?.name);
+  }, [sortedIntegrations]);
+
   const menuIntegrations = useMemo(() => {
     return orderBy(
       Object.values(
@@ -548,6 +645,45 @@ export const LaunchesComponent = () => {
       ['desc', 'asc']
     );
   }, [sortedIntegrations]);
+
+  const filteredMenuIntegrations = useMemo(() => {
+    const q = channelQuery.trim().toLowerCase();
+    if (!q) return menuIntegrations;
+    return menuIntegrations
+      .map((group) => {
+        if (group.name.toLowerCase().includes(q)) {
+          return group;
+        }
+        return {
+          ...group,
+          values: group.values.filter(
+            (ch: any) =>
+              ch.name?.toLowerCase().includes(q) ||
+              ch.identifier?.toLowerCase().includes(q)
+          ),
+        };
+      })
+      .filter((group) => group.values.length > 0);
+  }, [menuIntegrations, channelQuery]);
+
+  const openCreateGroupModal = useCallback(() => {
+    modal.openModal({
+      title: t('create_group', 'Create / manage group'),
+      classNames: {
+        modal: 'md',
+      },
+      children: (close) => (
+        <CreateGroupModal
+          integrations={sortedIntegrations}
+          close={close}
+          onClose={async () => {
+            await mutate();
+            toast.show(t('group_updated', 'Group Updated'), 'success');
+          }}
+        />
+      ),
+    });
+  }, [modal, sortedIntegrations, mutate, toast, t]);
   const update = useCallback(async (shouldReload: boolean) => {
     if (shouldReload) {
       setReload(true);
@@ -680,10 +816,37 @@ export const LaunchesComponent = () => {
               'bg-newBgColorInner p-[20px] flex flex-col gap-[15px] transition-all absolute start-0 top-0 w-full h-full mobile:static mobile:h-auto mobile:max-h-[80vh] mobile:pb-[80px] overflow-x-hidden overflow-y-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor'
             )}
           >
-            <div className="flex items-center">
+            <div className="flex items-center gap-[6px]">
               <h2 className="group-[.sidebar]:hidden flex-1 text-[20px] font-[500]">
                 {t('channels')}
               </h2>
+              {sortedIntegrations.length > 0 && (
+                <div
+                  data-tooltip-id="tooltip"
+                  data-tooltip-content={t(
+                    'create_group',
+                    'Create / manage group'
+                  )}
+                  onClick={openCreateGroupModal}
+                  className="group-[.sidebar]:hidden text-btnText bg-btnSimple hover:opacity-80 rounded-[6px] w-[24px] h-[24px] flex items-center justify-center cursor-pointer select-none"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <path
+                      d="M12 11V17M9 14H15M3 7V17C3 18.1046 3.89543 19 5 19H19C20.1046 19 21 18.1046 21 17V9C21 7.89543 20.1046 7 19 7H13L11 5H5C3.89543 5 3 5.89543 3 7Z"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+              )}
               <div
                 onClick={() => setChannelsOpen(false)}
                 className="hidden mobile:flex text-btnText bg-btnSimple rounded-[6px] w-[28px] h-[28px] items-center justify-center cursor-pointer select-none"
@@ -738,6 +901,46 @@ export const LaunchesComponent = () => {
                   (user?.tier?.image_generation_count || 0) > 0 &&
                   billingEnabled && <GeneratorComponent />}
               </div>
+              {sortedIntegrations.length >= 7 &&
+                (collapseMenu === '0' || channelsOpen) && (
+                  <div className="relative flex items-center">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      className="absolute start-[10px] text-textItemBlur pointer-events-none"
+                    >
+                      <path
+                        d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <input
+                      type="text"
+                      value={channelQuery}
+                      onChange={(e) => setChannelQuery(e.target.value)}
+                      placeholder={t(
+                        'search_channels',
+                        'Search channels or groups...'
+                      )}
+                      className="w-full h-[34px] ps-[30px] pe-[26px] rounded-[8px] bg-newBgColor border border-newTableBorder text-[12.5px] text-textColor placeholder:text-textItemBlur outline-none"
+                    />
+                    {channelQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setChannelQuery('')}
+                        className="absolute end-[8px] text-textItemBlur hover:text-newTextColor text-[14px] leading-none cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                )}
             </div>
             <div className="gap-[32px] flex flex-col select-none flex-1">
               {sortedIntegrations.length === 0 &&
@@ -762,11 +965,18 @@ export const LaunchesComponent = () => {
                     </div>
                   </div>
                 )}
-              {menuIntegrations.map((menu) => (
+              {channelQuery.trim() &&
+                filteredMenuIntegrations.length === 0 && (
+                  <div className="text-center text-[12.5px] text-textItemBlur py-[16px]">
+                    {t('no_channels_found', 'No matching channels')}
+                  </div>
+                )}
+              {filteredMenuIntegrations.map((menu) => (
                 <MenuGroupComponent
                   collapsed={collapseMenu === '1' && !channelsOpen}
+                  hasNamedGroups={hasNamedGroups}
                   changeItemGroup={changeItemGroup}
-                  key={menu.name}
+                  key={menu.id || 'ungrouped'}
                   group={menu}
                   mutate={mutate}
                   continueIntegration={continueIntegration}

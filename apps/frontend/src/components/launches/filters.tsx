@@ -178,14 +178,15 @@ export const Filters = () => {
 
   const setCustomer = useCallback(
     (customer: string) => {
-      if (calendar.customer === customer) {
+      const nextCustomer = customer || null;
+      if ((calendar.customer || null) === nextCustomer) {
         return; // No need to set the same customer
       }
       calendar.setFilters({
         startDate: calendar.startDate,
         endDate: calendar.endDate,
-        display: calendar.display as 'day' | 'week' | 'month',
-        customer: customer,
+        display: calendar.display as 'day' | 'week' | 'month' | 'list',
+        customer: nextCustomer,
       });
     },
     [calendar]
@@ -457,6 +458,7 @@ export const Filters = () => {
       {/* phones get a single filter button that opens the filters sheet */}
       <div className="contents mobile:hidden">
         <SelectCustomer
+          allowAll={true}
           customer={calendar.customer as string}
           onChange={(customer: string) => setCustomer(customer)}
           integrations={calendar.integrations}
@@ -592,6 +594,7 @@ export const Filters = () => {
         >
           <SelectCustomer
             list={true}
+            allowAll={true}
             customer={calendar.customer as string}
             onChange={(customer: string) => setCustomer(customer)}
             integrations={calendar.integrations}

@@ -32,24 +32,25 @@ export const CustomerModal: FC<{
   }, []);
   const saveCustomer = useCallback(
     async (removeCustomer?: boolean) => {
-      if (!customer) {
+      const trimmed = (customer || '').trim();
+      if (!removeCustomer && !trimmed) {
         return;
       }
       await fetch(`/integrations/${integration.id}/customer-name`, {
         method: 'PUT',
         body: JSON.stringify({
-          name: removeCustomer ? '' : customer,
+          name: removeCustomer ? '' : trimmed,
         }),
       });
       modal.closeAll();
       onClose();
     },
-    [customer]
+    [customer, integration.id, fetch, modal, onClose]
   );
   const { data } = useSWR('/customers', loadCustomers);
   return (
     <div className="relative w-full">
-      <div className="mb-[80px] flex flex-col gap-[6px]">
+      <div className="mb-[24px] flex flex-col gap-[6px]">
         <label htmlFor="customer-name" className="text-[14px] text-white">
           {t('select_customer_label', 'Select Customer')}
         </label>
@@ -67,6 +68,27 @@ export const CustomerModal: FC<{
             <option key={name} value={name} />
           ))}
         </datalist>
+        {Array.isArray(data) && data.length > 0 && (
+          <div className="flex flex-wrap gap-[6px] pt-[8px]">
+            {data
+              .filter((p: any) => !!p?.name)
+              .map((p: any) => (
+                <button
+                  key={p.id || p.name}
+                  type="button"
+                  onClick={() => setCustomer(p.name)}
+                  className={`px-[10px] py-[4px] rounded-full text-[12px] border transition-colors cursor-pointer ${
+                    (customer || '').trim().toLowerCase() ===
+                    p.name.trim().toLowerCase()
+                      ? 'border-[#612BD3] bg-[#612BD3]/20 text-white'
+                      : 'border-newTableBorder bg-newBgColorInner text-textColor hover:bg-boxFocused'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       <div className="my-[16px] flex gap-[10px]">
