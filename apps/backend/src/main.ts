@@ -100,7 +100,20 @@ async function start() {
   });
 
   app.use(cookieParser());
-  app.use(compression());
+  app.use(
+    compression({
+      filter: (req, res) => {
+        if (req.path?.startsWith('/copilot')) {
+          return false;
+        }
+        const contentType = String(res.getHeader('Content-Type') || '');
+        if (contentType.includes('text/event-stream')) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
   app.useGlobalFilters(new SubscriptionExceptionFilter());
   app.useGlobalFilters(new PostValidationExceptionFilter());
   app.useGlobalFilters(new HttpExceptionFilter());

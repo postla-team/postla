@@ -7,7 +7,10 @@ www.usepostla.com {
 }
 
 usepostla.com {
-	encode zstd gzip
+	@compressible {
+		not path /api/copilot/*
+	}
+	encode @compressible zstd gzip
 	reverse_proxy postiz:5000 {
 		transport http {
 			read_timeout 900s

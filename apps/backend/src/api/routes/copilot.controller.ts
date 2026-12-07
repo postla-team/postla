@@ -72,6 +72,23 @@ export class CopilotController {
     );
   }
 
+  private prepareStreamingResponse(res: Response) {
+    res.setHeader('X-Accel-Buffering', 'no');
+    const origSetHeader = res.setHeader.bind(res);
+    res.setHeader = ((
+      name: string,
+      value: number | string | readonly string[]
+    ) => {
+      if (name.toLowerCase() === 'cache-control') {
+        const str = Array.isArray(value) ? value.join(', ') : String(value);
+        if (!/no-transform/i.test(str)) {
+          return origSetHeader(name, `${str}, no-transform`);
+        }
+      }
+      return origSetHeader(name, value);
+    }) as typeof res.setHeader;
+  }
+
   @Post('/chat')
   async chatAgent(
     @Req() req: Request,
@@ -111,6 +128,7 @@ export class CopilotController {
       }),
     });
 
+    this.prepareStreamingResponse(res);
     return copilotRuntimeHandler(req, res);
   }
 
@@ -174,6 +192,7 @@ export class CopilotController {
       }),
     });
 
+    this.prepareStreamingResponse(res);
     return copilotRuntimeHandler(req, res);
   }
 
