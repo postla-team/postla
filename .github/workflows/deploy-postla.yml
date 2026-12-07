@@ -1,0 +1,140 @@
+name: Deploy Postla to Oracle Cloud
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      full_rebuild:
+        description: 'Rebuild full stack (including dependencies)'
+        required: false
+        type: boolean
+        default: false
+      reload_caddy:
+        description: 'Force reload Caddy configuration'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.repository == 'postla-team/postla'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package source archive
+        run: |
+          tar -czf /tmp/postla-deploy.tar.gz \
+            --exclude=.git \
+            --exclude=node_modules \
+            --exclude=.next \
+            --exclude=apps/frontend/.next \
+            --exclude=dist \
+            --exclude=tmp \
+            --exclude=.nx \
+            --exclude=.env \
+            --exclude='.env.*' \
+            --exclude='*.log' \
+            --exclude='*.tsbuildinfo' \
+            --exclude=.vscode \
+            --exclude=.idea \
+            -C "${{ github.workspace }}" .
+          ls -lh /tmp/postla-deploy.tar.gz
+
+      - name: Upload and deploy on Oracle Cloud
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          FULL_REBUILD: ${{ inputs.full_rebuild }}
+          FORCE_RELOAD_CADDY: ${{ inputs.reload_caddy }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DEPLOY_HOST}" ] || [ -z "${DEPLOY_USER}" ] || [ -z "${DEPLOY_SSH_KEY}" ]; then
+            echo "Missing DEPLOY_HOST, DEPLOY_USER, or DEPLOY_SSH_KEY secret." >&2
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/postla_oci
+          chmod 600 ~/.ssh/postla_oci
+
+          SSH_OPTS=(-i ~/.ssh/postla_oci -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20)
+          TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
+
+          scp "${SSH_OPTS[@]}" /tmp/postla-deploy.tar.gz "${TARGET}:/tmp/postla-deploy.tar.gz"
+
+          ssh "${SSH_OPTS[@]}" "${TARGET}" "FULL_REBUILD='${FULL_REBUILD}' FORCE_RELOAD_CADDY='${FORCE_RELOAD_CADDY}' bash -s" <<'EOF'
+          set -euo pipefail
+          REMOTE_DIR="/opt/postla"
+          mkdir -p "${REMOTE_DIR}"
+
+          if [ ! -f "${REMOTE_DIR}/.env.prod" ]; then
+            echo "ERROR: ${REMOTE_DIR}/.env.prod is missing!" >&2
+            exit 1
+          fi
+
+          CADDY_BEFORE=""
+          if [ -f "${REMOTE_DIR}/Caddyfile" ]; then
+            CADDY_BEFORE="$(sha256sum "${REMOTE_DIR}/Caddyfile" | awk '{print $1}')"
+          fi
+
+          tar -xzf /tmp/postla-deploy.tar.gz -C "${REMOTE_DIR}"
+          rm -f /tmp/postla-deploy.tar.gz
+          cd "${REMOTE_DIR}"
+
+          CADDY_AFTER=""
+          if [ -f "${REMOTE_DIR}/Caddyfile" ]; then
+            CADDY_AFTER="$(sha256sum "${REMOTE_DIR}/Caddyfile" | awk '{print $1}')"
+          fi
+
+          if [ "${FULL_REBUILD}" = "true" ]; then
+            docker compose --env-file .env.prod -f docker-compose.prod.yaml up -d --build
+          else
+            docker compose --env-file .env.prod -f docker-compose.prod.yaml up -d --build --no-deps postiz
+          fi
+
+          if [ "${CADDY_BEFORE}" != "${CADDY_AFTER}" ] || [ "${FORCE_RELOAD_CADDY}" = "true" ]; then
+            echo "Reloading postla-caddy..."
+            docker exec postla-caddy caddy reload --config /etc/caddy/Caddyfile
+          fi
+
+          docker image prune -f >/dev/null 2>&1 || true
+
+          echo "Waiting for Postla HTTP health check..."
+          HEALTHY=0
+          for i in $(seq 1 15); do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:4007 || echo 000)"
+            if [[ "${CODE}" =~ ^(2|3)[0-9]{2}$ ]]; then
+              echo "Health check passed (HTTP ${CODE}) on attempt ${i}."
+              HEALTHY=1
+              break
+            fi
+            sleep 3
+          done
+
+          docker compose --env-file .env.prod -f docker-compose.prod.yaml ps
+
+          if [ "${HEALTHY}" -ne 1 ]; then
+            echo "Health check failed after 45s (last HTTP status: ${CODE:-000})." >&2
+            exit 1
+          fi
+          EOF
+
+      - name: Cleanup runner artifacts
+        if: always()
+        run: rm -f ~/.ssh/postla_oci /tmp/postla-deploy.tar.gz
