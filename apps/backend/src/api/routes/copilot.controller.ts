@@ -19,6 +19,7 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { MastraAgent } from '@ag-ui/mastra';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import { RequestContext } from '@mastra/core/di';
 import {
   ByokAiService,
@@ -193,7 +194,288 @@ export class CopilotController {
     });
 
     this.prepareStreamingResponse(res);
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        Object.values(agents || {}).forEach((a: any) => {
+          try {
+            a?.abortRun?.();
+          } catch {
+            // ignore abort cleanup error
+          }
+        });
+      }
+    });
     return copilotRuntimeHandler(req, res);
+  }
+
+  @Post('/mobile-chat')
+  async mobileChat(
+    @Req() req: Request,
+    @Res() res: Response,
+    @GetOrgFromRequest() organization: Organization
+  ) {
+    const { message, threadId, integrations } = req.body || {};
+
+    if (typeof message !== 'string' || message.trim().length === 0) {
+      res.status(400).json({
+        error: 'EMPTY_MESSAGE',
+        message: 'Message is required.',
+      });
+      return;
+    }
+
+    const plan = await this._byokAiService.getResolvedChain(organization.id);
+    if (!plan) {
+      res.status(400).json({
+        error: 'AI_NOT_CONFIGURED',
+        message: 'Configure an AI provider in Settings → AI Provider.',
+      });
+      return;
+    }
+
+    if (plan.source === 'server') {
+      try {
+        const tier = await this.resolveOrgTier(organization.id);
+        await this._byokAiService.consumeServerAiMessage(organization.id, tier);
+      } catch (err: any) {
+        res
+          .status(err?.getStatus?.() || 429)
+          .json(
+            err?.getResponse?.() || {
+              error: 'AI_QUOTA_EXCEEDED',
+              message: err?.message,
+            }
+          );
+        return;
+      }
+    }
+
+    try {
+      const safeIntegrations = Array.isArray(integrations) ? integrations : [];
+      const requestContext = new RequestContext<ChannelsContext>();
+      requestContext.set('integrations', JSON.stringify(safeIntegrations));
+      requestContext.set('organization', JSON.stringify(organization));
+      requestContext.set('ui', '');
+      requestContext.set('aiConfig', JSON.stringify(plan.chain));
+
+      const activeThreadId =
+        typeof threadId === 'string' && threadId.trim()
+          ? threadId.trim()
+          : randomUUID();
+
+      const prompt =
+        safeIntegrations.length > 0
+          ? `${message.trim()}\n[--integrations--]${JSON.stringify(safeIntegrations)}[--integrations--]`
+          : message.trim();
+
+      const mastra = await this._mastraService.mastra();
+      const agent = mastra.getAgent('postiz');
+      const result = await agent.generate(prompt, {
+        memory: {
+          thread: activeThreadId,
+          resource: organization.id,
+        },
+        requestContext: requestContext as any,
+        maxSteps: 10,
+      });
+
+      const toolSet = new Set<string>();
+      const steps = Array.isArray((result as any)?.steps)
+        ? (result as any).steps
+        : [];
+      for (const step of steps) {
+        const toolCalls = Array.isArray(step?.toolCalls) ? step.toolCalls : [];
+        for (const tc of toolCalls) {
+          if (typeof tc?.toolName === 'string' && tc.toolName) {
+            toolSet.add(tc.toolName);
+          }
+        }
+      }
+
+      res.status(200).json({
+        threadId: activeThreadId,
+        reply: result?.text || '',
+        toolsUsed: Array.from(toolSet),
+      });
+    } catch (err: any) {
+      Logger.error(`Mobile agent chat failed for org ${organization.id}:`, err);
+      res.status(500).json({
+        error: 'AGENT_ERROR',
+        message: err?.message || 'AI agent failed to respond.',
+      });
+    }
+  }
+
+  @Post('/mobile-chat/stream')
+  async mobileChatStream(
+    @Req() req: Request,
+    @Res() res: Response,
+    @GetOrgFromRequest() organization: Organization
+  ) {
+    const { message, threadId, integrations } = req.body || {};
+
+    if (typeof message !== 'string' || message.trim().length === 0) {
+      res.status(400).json({
+        error: 'EMPTY_MESSAGE',
+        message: 'Message is required.',
+      });
+      return;
+    }
+
+    const plan = await this._byokAiService.getResolvedChain(organization.id);
+    if (!plan) {
+      res.status(400).json({
+        error: 'AI_NOT_CONFIGURED',
+        message: 'Configure an AI provider in Settings → AI Provider.',
+      });
+      return;
+    }
+
+    if (plan.source === 'server') {
+      try {
+        const tier = await this.resolveOrgTier(organization.id);
+        await this._byokAiService.consumeServerAiMessage(organization.id, tier);
+      } catch (err: any) {
+        res
+          .status(err?.getStatus?.() || 429)
+          .json(
+            err?.getResponse?.() || {
+              error: 'AI_QUOTA_EXCEEDED',
+              message: err?.message,
+            }
+          );
+        return;
+      }
+    }
+
+    const safeIntegrations = Array.isArray(integrations) ? integrations : [];
+    const requestContext = new RequestContext<ChannelsContext>();
+    requestContext.set('integrations', JSON.stringify(safeIntegrations));
+    requestContext.set('organization', JSON.stringify(organization));
+    requestContext.set('ui', '');
+    requestContext.set('aiConfig', JSON.stringify(plan.chain));
+
+    const activeThreadId =
+      typeof threadId === 'string' && threadId.trim()
+        ? threadId.trim()
+        : randomUUID();
+
+    const prompt =
+      safeIntegrations.length > 0
+        ? `${message.trim()}\n[--integrations--]${JSON.stringify(safeIntegrations)}[--integrations--]`
+        : message.trim();
+
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const abortController = new AbortController();
+    const handleClientDisconnect = () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    };
+    res.on('close', handleClientDisconnect);
+
+    const sendEvent = (event: string, data: Record<string, unknown>) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      (res as any).flush?.();
+    };
+
+    try {
+      sendEvent('meta', { threadId: activeThreadId });
+
+      const mastra = await this._mastraService.mastra();
+      const agent = mastra.getAgent('postiz');
+      const stream = await agent.stream(prompt, {
+        memory: {
+          thread: activeThreadId,
+          resource: organization.id,
+        },
+        requestContext: requestContext as any,
+        maxSteps: 10,
+        abortSignal: abortController.signal,
+      });
+
+      const toolSet = new Set<string>();
+      let fullText = '';
+
+      for await (const chunk of stream.fullStream as AsyncIterable<any>) {
+        if (abortController.signal.aborted) break;
+        if (chunk?.type === 'text-delta') {
+          const delta = chunk?.payload?.text ?? chunk?.textDelta ?? '';
+          if (typeof delta === 'string' && delta.length > 0) {
+            fullText += delta;
+            sendEvent('delta', { text: delta });
+          }
+        } else if (chunk?.type === 'tool-call') {
+          const toolName = chunk?.payload?.toolName ?? chunk?.toolName;
+          if (typeof toolName === 'string' && toolName) {
+            toolSet.add(toolName);
+            sendEvent('tool', { name: toolName });
+          }
+        } else if (chunk?.type === 'error') {
+          const errPayload = chunk?.payload?.error ?? chunk?.payload;
+          if (
+            abortController.signal.aborted ||
+            errPayload?.name === 'AbortError' ||
+            errPayload?.name === 'APIUserAbortError'
+          ) {
+            break;
+          }
+          throw new Error(
+            errPayload?.message || 'AI agent failed during streaming.'
+          );
+        }
+      }
+
+      if (!abortController.signal.aborted) {
+        if (!fullText) {
+          const fallbackText = await Promise.resolve((stream as any).text).catch(
+            () => ''
+          );
+          if (typeof fallbackText === 'string' && fallbackText.length > 0) {
+            sendEvent('delta', { text: fallbackText });
+          }
+        }
+        sendEvent('done', {
+          threadId: activeThreadId,
+          toolsUsed: Array.from(toolSet),
+        });
+      }
+    } catch (err: any) {
+      if (
+        abortController.signal.aborted ||
+        err?.name === 'AbortError' ||
+        err?.name === 'APIUserAbortError' ||
+        err?.code === 'ABORT_ERR'
+      ) {
+        return;
+      }
+      Logger.error(
+        `Mobile agent stream failed for org ${organization.id}:`,
+        err
+      );
+      if (res.headersSent) {
+        sendEvent('error', {
+          message: err?.message || 'AI agent failed to respond.',
+        });
+      } else {
+        res.status(500).json({
+          error: 'AGENT_ERROR',
+          message: err?.message || 'AI agent failed to respond.',
+        });
+      }
+    } finally {
+      res.off('close', handleClientDisconnect);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
   }
 
   @Get('/credits')

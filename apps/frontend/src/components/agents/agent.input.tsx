@@ -6,6 +6,7 @@ import {
 } from '@copilotkit/react-core';
 import AutoResizingTextarea from '@gitroom/frontend/components/agents/agent.textarea';
 import { useChatContext, InputProps } from '@copilotkit/react-ui';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 const MAX_NEWLINES = 6;
 
 export const Input = ({
@@ -19,6 +20,7 @@ export const Input = ({
 }: InputProps & { onChange: (value: string) => void }) => {
   const context = useChatContext();
   const copilotContext = useCopilotContext();
+  const t = useT();
   const showPoweredBy = !copilotContext.copilotApiConfig?.publicApiKey;
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -47,12 +49,8 @@ export const Input = ({
   };
 
   const isInProgress = inProgress;
-  const buttonIcon =
-    isInProgress && !hideStopButton
-      ? context.icons.stopIcon
-      : context.icons.sendIcon;
 
-  const { interrupt } = useCopilotChatInternal();
+  const { interrupt, stopGeneration } = useCopilotChatInternal();
   const canSend = useMemo(() => {
     return !isInProgress && text.trim().length > 0 && !interrupt;
   }, [interrupt, isInProgress, text]);
@@ -61,7 +59,13 @@ export const Input = ({
     return isInProgress && !hideStopButton;
   }, [isInProgress, hideStopButton]);
 
-  const sendDisabled = !canSend && !canStop;
+  const handleStop = () => {
+    if (onStop) {
+      onStop();
+    } else {
+      stopGeneration?.();
+    }
+  };
 
   return (
     <div
@@ -83,6 +87,11 @@ export const Input = ({
           onCompositionStart={() => setIsComposing(true)}
           onCompositionEnd={() => setIsComposing(false)}
           onKeyDown={(event) => {
+            if (event.key === 'Escape' && canStop) {
+              event.preventDefault();
+              handleStop();
+              return;
+            }
             if (event.key === 'Enter' && !event.shiftKey && !isComposing) {
               event.preventDefault();
               if (canSend) {
@@ -93,25 +102,49 @@ export const Input = ({
         />
         <div className="copilotKitInputControls">
           {onUpload && (
-            <button onClick={onUpload} className="copilotKitInputControlButton">
+            <button
+              type="button"
+              onClick={onUpload}
+              className="copilotKitInputControlButton"
+            >
               {context.icons.uploadIcon}
             </button>
           )}
 
           <div style={{ flexGrow: 1 }} />
-          <button
-            disabled={sendDisabled}
-            onClick={isInProgress && !hideStopButton ? onStop : send}
-            data-copilotkit-in-progress={inProgress}
-            data-test-id={
-              inProgress
-                ? 'copilot-chat-request-in-progress'
-                : 'copilot-chat-ready'
-            }
-            className="copilotKitInputControlButton"
-          >
-            {buttonIcon}
-          </button>
+          {canStop ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              title={t('agent_stop_generation_tooltip', 'Stop generation (Esc)')}
+              aria-label={t('agent_stop_generation', 'Stop')}
+              data-copilotkit-in-progress={inProgress}
+              data-test-id="copilot-chat-request-in-progress"
+              className="inline-flex items-center gap-[6px] px-[12px] py-[6px] rounded-[8px] bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-400 text-[12px] font-[600] transition-colors cursor-pointer"
+            >
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 12 12"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <rect width="12" height="12" rx="2.5" />
+              </svg>
+              <span>{t('agent_stop_generation', 'Stop')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canSend}
+              onClick={send}
+              data-copilotkit-in-progress={inProgress}
+              data-test-id="copilot-chat-ready"
+              className="copilotKitInputControlButton"
+            >
+              {context.icons.sendIcon}
+            </button>
+          )}
         </div>
       </div>
     </div>

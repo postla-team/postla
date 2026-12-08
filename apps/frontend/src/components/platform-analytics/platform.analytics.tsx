@@ -25,7 +25,7 @@ const useAnalyticsProviders = (enabled: boolean) => {
   const fetch = useFetch();
   const load = useCallback(async () => {
     return (await (await fetch('/integrations')).json()).social.filter(
-      (p: any) => p.analyticsDays?.length
+      (p: any) => p.identifier !== 'vk' && p.analyticsDays?.length
     );
   }, []);
   return useSWR(enabled ? 'analytics-providers' : null, load, {

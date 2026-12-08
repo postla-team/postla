@@ -50,7 +50,9 @@ try {
         '--exclude=*.log',
         '--exclude=*.tsbuildinfo',
         '--exclude=.vscode',
-        '--exclude=.idea'
+        '--exclude=.idea',
+        '--exclude=marketing',
+        '--exclude=mobile'
     )
 
     & tar.exe -czf $ArchivePath @Excludes -C $PSScriptRoot .

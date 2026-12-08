@@ -15,3 +15,5 @@ deploy.ps1
 Caddyfile
 *.log
 *.tsbuildinfo
+marketing
+mobile

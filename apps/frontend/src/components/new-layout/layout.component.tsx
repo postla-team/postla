@@ -45,6 +45,10 @@ import { FirstBillingComponent } from '@gitroom/frontend/components/billing/firs
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import {
+  SpotlightTour,
+  TourTriggerButton,
+} from '@gitroom/frontend/components/tour/spotlight.tour';
 
 export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   const fetch = useFetch();
@@ -90,6 +94,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
         <MantineWrapper>
           <ToolTip />
           <Toaster />
+          <SpotlightTour />
           <TrialTracker />
           <InvitationMessage />
           <CheckPayment check={searchParams.get('check') || ''} mutate={mutate}>
@@ -171,7 +176,10 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                         <div className="text-[18px] mobile:text-[16px] font-[600] tracking-[-0.02em] flex flex-1 min-w-0">
                           <Title />
                         </div>
-                        <div className="flex gap-[14px] mobile:gap-[10px] items-center text-textItemBlur">
+                        <div
+                          data-tour="topbar-controls"
+                          className="flex gap-[14px] mobile:gap-[10px] items-center text-textItemBlur"
+                        >
                           <StreakComponent />
                           <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
                           <OrganizationSelector />
@@ -180,6 +188,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                           </div>
                           <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
                           <LanguageComponent />
+                          <TourTriggerButton />
                           <div className="contents mobile:hidden">
                             <ChromeExtensionComponent />
                           </div>

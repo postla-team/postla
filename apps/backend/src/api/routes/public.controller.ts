@@ -28,12 +28,14 @@ import { isSafePublicHttpsUrl } from '@gitroom/nestjs-libraries/dtos/webhooks/we
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
+import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 
 const pump = promisify(pipeline);
 
 @ApiTags('Public')
 @Controller('/public')
 export class PublicController {
+  private storage = UploadFactory.createStorage();
   constructor(
     private _trackService: TrackService,
     private _agentGraphInsertService: AgentGraphInsertService,
@@ -229,6 +231,12 @@ export class PublicController {
       return res.status(400).send('Invalid video URL');
     }
 
+    // Only the videos of this server's storage (the media settings read their
+    // frames through here), any other URL would make it an open proxy
+    if (!this.storage.isStoredUrl(url)) {
+      return res.status(400).send('Invalid video URL');
+    }
+
     const ac = new AbortController();
     const onClose = () => ac.abort();
     req.on('aborted', onClose);
@@ -281,8 +289,12 @@ export class PublicController {
       throw new Error(`Upstream error: ${r.statusText}`);
     }
 
-    const type = r.headers.get('content-type') ?? 'application/octet-stream';
-    res.setHeader('Content-Type', type);
+    // The URL is anyone's, so its server's content type can't be trusted: an
+    // HTML answer would run as a page of this origin, with the visitor's
+    // cookies. Only ever an mp4, never sniffed, never a document
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
 
     const contentRange = r.headers.get('content-range');
     if (contentRange) res.setHeader('Content-Range', contentRange);

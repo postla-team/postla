@@ -112,7 +112,9 @@ export class AuthController {
         expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
       });
 
-      if (process.env.NOT_SECURED) {
+      const isMobileClient = req.headers['x-postla-client'] === 'mobile';
+
+      if (process.env.NOT_SECURED || isMobileClient) {
         response.header('auth', jwt);
       }
 
@@ -129,7 +131,7 @@ export class AuthController {
           expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
         });
 
-        if (process.env.NOT_SECURED) {
+        if (process.env.NOT_SECURED || isMobileClient) {
           response.header('showorg', addedOrg.organizationId);
         }
       }
@@ -138,6 +140,7 @@ export class AuthController {
       response.header('onboarding', 'true');
       response.status(200).json({
         register: true,
+        ...(isMobileClient ? { token: jwt } : {}),
         ...track,
       });
     } catch (e: any) {
@@ -184,7 +187,9 @@ export class AuthController {
         expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
       });
 
-      if (process.env.NOT_SECURED) {
+      const isMobileClient = req.headers['x-postla-client'] === 'mobile';
+
+      if (process.env.NOT_SECURED || isMobileClient) {
         response.header('auth', jwt);
       }
 
@@ -201,7 +206,7 @@ export class AuthController {
           expires: new Date(Date.now() + 1000 * 60 * 60 * 24 * 365),
         });
 
-        if (process.env.NOT_SECURED) {
+        if (process.env.NOT_SECURED || isMobileClient) {
           response.header('showorg', addedOrg.organizationId);
         }
       }
@@ -209,6 +214,7 @@ export class AuthController {
       response.header('reload', 'true');
       response.status(200).json({
         login: true,
+        ...(isMobileClient ? { token: jwt } : {}),
       });
     } catch (e: any) {
       response.status(400).type('text/plain').send(e.message);

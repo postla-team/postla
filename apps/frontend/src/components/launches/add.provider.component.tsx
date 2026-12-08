@@ -75,6 +75,7 @@ export const AddProviderButton: FC<{
   return (
     <div className="flex group-[.sidebar]:block gap-[8px]">
       <button
+        data-tour="add-channel"
         className="flex-1 group-[.sidebar]:w-[100%] group-[.sidebar]:flex-none text-btnText bg-btnSimple h-[44px] pt-[12px] pb-[14px] ps-[16px] pe-[20px] justify-center items-center flex rounded-[8px] gap-[8px]"
         onClick={add}
       >
@@ -511,6 +512,8 @@ const ChromeExtensionWarning: FC<{
   );
 };
 
+const HIDDEN_UI_PROVIDERS = new Set(['vk']);
+
 const fuzzyMatch = (query: string, text: string): boolean => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -748,6 +751,9 @@ export const AddProviderComponent: FC<{
   const filteredSocial = useMemo(
     () =>
       social.filter((item) => {
+        if (HIDDEN_UI_PROVIDERS.has(item.identifier)) {
+          return false;
+        }
         if (props.invite) {
           const allowed =
             !item.isExternal &&

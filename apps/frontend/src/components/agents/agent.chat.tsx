@@ -10,6 +10,8 @@ import React, {
   useState,
 } from 'react';
 import {
+  AssistantMessage as DefaultAssistantMessage,
+  AssistantMessageProps,
   CopilotChat,
   CopilotKitCSSProperties,
   InputProps,
@@ -78,16 +80,25 @@ export const AgentChat: FC = () => {
     return (
       <div className="trz agent bg-newBgColorInner flex flex-col justify-center items-center flex-1 p-[24px]">
         <div className="max-w-[680px] w-full rounded-[14px] border border-newBorder bg-newBgColor p-[28px] flex flex-col gap-[18px]">
-          <div className="flex flex-col gap-[8px]">
-            <h2 className="text-[22px] font-[600] text-newTextColor">
-              Site İçi AI Asistanını Bağlayın (BYOK)
-            </h2>
-            <p className="text-[14px] text-textItemBlur leading-[1.6]">
-              Postla ekstra komisyon almadan kendi API anahtarınızla çalışır.
-              OpenRouter, Google Gemini, NVIDIA NIM veya Groq gibi ücretsiz
-              kotalı sağlayıcılardan bir anahtar alıp saniyeler içinde aktif
-              edebilirsiniz.
-            </p>
+          <div className="flex items-start gap-[14px]">
+            <img
+              src="/icons/postla-agent-mascot.png"
+              alt="Postla AI"
+              width={52}
+              height={52}
+              className="w-[52px] h-[52px] rounded-[14px] object-cover ring-1 ring-[#14B8A6]/45 shrink-0"
+            />
+            <div className="flex flex-col gap-[6px]">
+              <h2 className="text-[22px] font-[600] text-newTextColor">
+                Site İçi AI Asistanını Bağlayın (BYOK)
+              </h2>
+              <p className="text-[14px] text-textItemBlur leading-[1.6]">
+                Postla ekstra komisyon almadan kendi API anahtarınızla çalışır.
+                OpenRouter, Google Gemini, NVIDIA NIM veya Groq gibi ücretsiz
+                kotalı sağlayıcılardan bir anahtar alıp saniyeler içinde aktif
+                edebilirsiniz.
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-3 tablet:grid-cols-2 mobile:grid-cols-1 gap-[10px]">
             {BYOK_AI_PROVIDERS.map((provider) => (
@@ -155,7 +166,13 @@ export const AgentChat: FC = () => {
           !aiStatus.quota.unlimited && (
             <div className="px-[16px] py-[8px] border-b border-newBorder bg-newBgColor/80 flex flex-wrap items-center justify-between gap-[8px] text-[12px] z-[10]">
               <div className="flex items-center gap-[8px] text-newTextColor/85">
-                <span className="w-[7px] h-[7px] rounded-full bg-[#14B8A6] shrink-0" />
+                <img
+                  src="/icons/postla-agent-mascot.png"
+                  alt="Postla AI"
+                  width={22}
+                  height={22}
+                  className="w-[22px] h-[22px] rounded-[6px] object-cover ring-1 ring-[#14B8A6]/45 shrink-0"
+                />
                 <span className="font-[600]">Postla Yerleşik AI</span>
                 <span className="text-textItemBlur">·</span>
                 <span
@@ -209,12 +226,41 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
 `),
               }}
               UserMessage={Message}
+              AssistantMessage={PostlaAssistantMessage}
               Input={NewInput}
             />
           </div>
         </div>
       </div>
     </CopilotKit>
+  );
+};
+
+const PostlaAssistantMessage: FC<AssistantMessageProps> = (props) => {
+  const hasVisibleBody = Boolean(
+    props.message?.content ||
+      props.isLoading ||
+      props.subComponent ||
+      (props.message as any)?.generativeUI?.()
+  );
+
+  if (!hasVisibleBody) {
+    return <DefaultAssistantMessage {...props} />;
+  }
+
+  return (
+    <div className="flex items-start gap-[10px] w-full">
+      <img
+        src="/icons/postla-agent-mascot.png"
+        alt="Postla AI"
+        width={30}
+        height={30}
+        className="w-[30px] h-[30px] rounded-[9px] object-cover ring-1 ring-[#14B8A6]/40 shrink-0 mt-[2px]"
+      />
+      <div className="flex-1 min-w-0">
+        <DefaultAssistantMessage {...props} />
+      </div>
+    </div>
   );
 };
 
@@ -286,7 +332,14 @@ const Message: FC<UserMessageProps> = (props) => {
         ? content
         : content.map((p) => (p.type === 'text' ? p.text : '')).join('');
 
+    // the message is what someone typed (a teammate's in a shared thread):
+    // it stays text, only the media lines the input adds become tags
     return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
       .replace(/Video: (http.*mp4\n)/g, (match, p1) => {
         return `<video controls class="h-[150px] w-[150px] rounded-[8px] mb-[10px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
       })

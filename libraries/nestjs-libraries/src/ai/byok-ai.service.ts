@@ -219,6 +219,14 @@ export function orderActiveCandidates(
   return [...ready, ...cooling];
 }
 
+function isAbortError(err: any): boolean {
+  if (!err) return false;
+  if (err.name === 'AbortError' || err.name === 'APIUserAbortError') return true;
+  if (err.code === 'ABORT_ERR') return true;
+  if (typeof err.message === 'string' && /aborted/i.test(err.message)) return true;
+  return false;
+}
+
 export function createFallbackAiSdkModel(
   chain: ResolvedByokAiConfig[]
 ): ReturnType<OpenAIProvider['chat']> {
@@ -228,7 +236,8 @@ export function createFallbackAiSdkModel(
 
   const runWithFallback = async <T>(
     kind: 'doGenerate' | 'doStream',
-    invoke: (model: ReturnType<OpenAIProvider['chat']>) => PromiseLike<T>
+    invoke: (model: ReturnType<OpenAIProvider['chat']>) => PromiseLike<T>,
+    abortSignal?: AbortSignal
   ): Promise<T> => {
     const candidates = orderActiveCandidates(chain);
     let lastError: unknown;
@@ -237,6 +246,9 @@ export function createFallbackAiSdkModel(
       try {
         return await invoke(createByokAiSdkModel(cand));
       } catch (err: any) {
+        if (abortSignal?.aborted || isAbortError(err)) {
+          throw err;
+        }
         lastError = err;
         markSlotCooldown(cand.provider, cand.model);
         serverAiLogger.warn(
@@ -255,9 +267,17 @@ export function createFallbackAiSdkModel(
     modelId: chain[0].model,
     supportedUrls: {},
     doGenerate: (options) =>
-      runWithFallback('doGenerate', (model) => model.doGenerate(options)),
+      runWithFallback(
+        'doGenerate',
+        (model) => model.doGenerate(options),
+        options?.abortSignal
+      ),
     doStream: (options) =>
-      runWithFallback('doStream', (model) => model.doStream(options)),
+      runWithFallback(
+        'doStream',
+        (model) => model.doStream(options),
+        options?.abortSignal
+      ),
   };
 }
 
@@ -285,6 +305,9 @@ export function createFallbackOpenAIClient(
                 options
               );
             } catch (err: any) {
+              if (options?.signal?.aborted || isAbortError(err)) {
+                throw err;
+              }
               lastError = err;
               markSlotCooldown(cand.provider, cand.model);
               serverAiLogger.warn(
@@ -308,6 +331,9 @@ export function createFallbackOpenAIClient(
           );
           if (typeof (stream as any)?.on === 'function') {
             (stream as any).on('error', (err: any) => {
+              if (options?.signal?.aborted || isAbortError(err)) {
+                return;
+              }
               markSlotCooldown(cand.provider, cand.model);
               serverAiLogger.warn(
                 `[ServerAI] chat.completions.stream failed on ${cand.provider}/${cand.model}: ${

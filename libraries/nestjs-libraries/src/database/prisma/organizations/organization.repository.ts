@@ -81,6 +81,7 @@ export class OrganizationRepository {
       where: {
         organizationId: orgId,
         disabled: false,
+        role: Role.SUPERADMIN,
         user: {
           isSuperAdmin: true,
           deletedAt: null,
@@ -244,6 +245,9 @@ export class OrganizationRepository {
       },
       data: {
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),
+      },
+      select: {
+        id: true,
       },
     });
   }

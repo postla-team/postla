@@ -51,6 +51,8 @@ jobs:
             --exclude='*.tsbuildinfo' \
             --exclude=.vscode \
             --exclude=.idea \
+            --exclude=marketing \
+            --exclude=mobile \
             -C "${{ github.workspace }}" .
           ls -lh /tmp/postla-deploy.tar.gz
 

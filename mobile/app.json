@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Postla",
+    "slug": "postla",
+    "scheme": "postla",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#090d12"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.postla.app"
+    },
+    "android": {
+      "package": "com.postla.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#090d12",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Postla needs access to your photos to attach media to posts.",
+          "cameraPermission": "Postla needs camera access to capture media for posts."
+        }
+      ],
+      "expo-web-browser",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

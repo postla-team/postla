@@ -531,7 +531,7 @@ export class PostsService {
             post.integration.id
           );
 
-          if (!integration) {
+          if (!integration || integration.deletedAt) {
             throw new BadRequestException(
               `Integration with id ${post.integration.id} not found`
             );
@@ -1175,7 +1175,7 @@ export class PostsService {
           post?.integration?.id
         );
 
-        if (!integration) {
+        if (!integration || integration.deletedAt) {
           throw new BadRequestException(
             `Integration with id ${post?.integration?.id} not found`
           );
@@ -1801,6 +1801,14 @@ export class PostsService {
       throw new BadRequestException('Post not found');
     }
 
+    const queued = getPostById.state === 'QUEUE';
+
+    if (queued && action !== 'schedule' && dayjs(date).isBefore(dayjs())) {
+      throw new BadRequestException(
+        'A scheduled post cannot be moved to a date that already passed'
+      );
+    }
+
     // Re-arming an existing non-draft post queues it again, so it has to pass
     // the same validation. Drafts stay drafts here, nothing becomes publishable.
     if (action === 'schedule' && getPostById.state !== 'DRAFT') {
@@ -1817,7 +1825,8 @@ export class PostsService {
       action
     );
 
-    if (action === 'schedule') {
+    // A scheduled post always waits for its new date
+    if (action === 'schedule' || queued) {
       try {
         await this.startWorkflow(
           getPostById.integration.providerIdentifier
