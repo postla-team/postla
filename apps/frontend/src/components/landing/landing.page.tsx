@@ -4,63 +4,77 @@ import {
   POSTLA_REPO_URL,
 } from '@gitroom/frontend/components/legal/legal.shell';
 
-const SUPPORTED_PLATFORMS = [
-  { name: 'YouTube', icon: '/icons/platforms/youtube.png' },
-  { name: 'Instagram', icon: '/icons/platforms/instagram.png' },
-  { name: 'TikTok', icon: '/icons/platforms/tiktok.png' },
-  { name: 'X (Twitter)', icon: '/icons/platforms/x.png' },
-  { name: 'Facebook', icon: '/icons/platforms/facebook.png' },
+const LIVE_PLATFORMS = [
+  { name: 'X', icon: '/icons/platforms/x.png' },
   { name: 'Threads', icon: '/icons/platforms/threads.png' },
-  { name: 'Pinterest', icon: '/icons/platforms/pinterest.png' },
-  { name: 'LinkedIn', icon: '/icons/platforms/linkedin.png' },
   { name: 'Bluesky', icon: '/icons/platforms/bluesky.png' },
+  { name: 'Mastodon', icon: '/icons/platforms/mastodon.png' },
+  { name: 'Telegram', icon: '/icons/platforms/telegram.png' },
+  { name: 'Discord', icon: '/icons/platforms/discord.png' },
 ] as const;
 
-const CAPABILITIES = [
+const COMING_SOON_PLATFORMS = [
+  { name: 'YouTube', icon: '/icons/platforms/youtube.png' },
+  { name: 'Instagram', icon: '/icons/platforms/instagram.png' },
+  { name: 'Facebook', icon: '/icons/platforms/facebook.png' },
+  { name: 'TikTok', icon: '/icons/platforms/tiktok.png' },
+  { name: 'LinkedIn', icon: '/icons/platforms/linkedin.png' },
+  { name: 'Pinterest', icon: '/icons/platforms/pinterest.png' },
+] as const;
+
+const SHOWCASE = [
   {
-    tag: 'YOUTUBE STUDIO WORKFLOW',
-    title: 'YouTube Video & Shorts Scheduling',
+    title: 'Write once, check every channel',
     description:
-      'Upload videos directly from your Postla workspace, set titles, descriptions, tags, thumbnails, and visibility settings (Public, Unlisted, or Private), and schedule releases ahead of time.',
+      'Pick your channels, write the post and see the preview before anything goes out.',
+    image: '/landing/composer.webp',
+    width: 1600,
+    height: 965,
+    alt: 'Postla post editor with three channels selected and a live preview',
   },
   {
-    tag: 'VISUAL TIMELINE',
-    title: 'Multi-Channel Calendar',
+    title: 'Your whole week at a glance',
     description:
-      'Plan, preview, and organize campaigns across 28+ social networks from one unified calendar with real-time platform formatting previews.',
+      'Every post sits on the calendar at its publish time. Drag one to a new slot to reschedule it.',
+    image: '/landing/calendar-week.webp',
+    width: 1400,
+    height: 1231,
+    alt: 'Postla week view with scheduled and published posts',
+  },
+] as const;
+
+const MORE_FEATURES = [
+  {
+    title: 'Analytics',
+    description: 'Views and engagement for each connected channel.',
   },
   {
-    tag: 'PERFORMANCE INSIGHTS',
-    title: 'Channel & Post Analytics',
+    title: 'Köpük, your AI assistant',
     description:
-      'Monitor YouTube channel statistics, video views, and cross-platform engagement trends inside a single dashboard without switching tabs.',
+      'Draft posts with your own AI key, or connect Claude and ChatGPT over MCP.',
   },
   {
-    tag: 'AI & AUTOMATION',
-    title: 'Comment-to-DM & AI Studio',
-    description:
-      'Automatically reply to Instagram & Facebook comments and send private DMs based on keywords, or connect AI assistants such as Claude via OAuth 2.0 MCP endpoints to draft and schedule approved content.',
+    title: 'Open source',
+    description: 'Read the code, host it yourself or use our cloud.',
   },
 ] as const;
 
 const WORKFLOW_STEPS = [
   {
-    step: '01',
-    title: 'Create Your Workspace',
-    description:
-      'Sign up for free in seconds and organize your creator channels or brand accounts inside a dedicated workspace.',
+    step: '1',
+    title: 'Create a free workspace',
+    description: 'Sign up in a few seconds. No card needed.',
   },
   {
-    step: '02',
-    title: 'Connect Channels via OAuth',
+    step: '2',
+    title: 'Connect your channels',
     description:
-      'Authorize your YouTube channel and other social accounts using official OAuth 2.0 flows. Postla stores encrypted tokens and never sees your Google password.',
+      'Sign in to each network through its official login. Postla never sees your passwords.',
   },
   {
-    step: '03',
-    title: 'Schedule, Publish & Track',
-    description:
-      'Upload media, customize platform settings, schedule posts on the visual calendar, and review analytics after publication.',
+    step: '3',
+    title: 'Schedule and track',
+    description: 'Put posts on the calendar and check how they did afterwards.',
   },
 ] as const;
 
@@ -180,204 +194,138 @@ export function LandingPage({
 
       <main className="flex-1 w-full">
         {/* Hero */}
-        <section className="max-w-[1120px] mx-auto px-[20px] pt-[56px] pb-[48px] grid grid-cols-1 lg:grid-cols-12 gap-[36px] items-center">
-          <div className="lg:col-span-7 flex flex-col gap-[20px]">
-            <span className="inline-flex self-start items-center gap-[8px] px-[12px] py-[5px] rounded-full bg-[#0F3D36] border border-[#14B8A6]/35 text-[#5EEAD4] text-[11px] font-[700] tracking-[0.06em]">
-              OPEN SOURCE SOCIAL SCHEDULER · BETA
-            </span>
+        <section className="max-w-[1120px] mx-auto px-[20px] pt-[64px] flex flex-col items-center text-center gap-[22px]">
+          <span className="inline-flex items-center px-[12px] py-[5px] rounded-full bg-[#0F3D36] border border-[#14B8A6]/35 text-[#5EEAD4] text-[12px] font-[600]">
+            Open-source beta
+          </span>
 
-            <h1 className="text-[36px] sm:text-[50px] leading-[1.1] font-[700] tracking-[-0.03em] text-[#F8FAFC]">
-              Schedule smarter.{' '}
-              <span className="text-[#14B8A6]">Publish everywhere.</span>
-            </h1>
+          <h1 className="text-[38px] sm:text-[60px] leading-[1.05] font-[700] tracking-[-0.035em] text-[#F8FAFC] max-w-[820px]">
+            Plan the week once. Postla posts it everywhere.
+          </h1>
 
-            <p className="text-[16px] leading-[1.65] text-[#CBD5E1] max-w-[600px]">
-              Postla is an open-source social media scheduling, YouTube video
-              publishing, content preview, AI/MCP automation, and analytics
-              workspace. Plan content once and publish reliably across your
-              channels from a single calm dashboard.
-            </p>
+          <p className="text-[17px] leading-[1.6] text-[#CBD5E1] max-w-[560px]">
+            One calendar for all your social channels. Write a post, pick a
+            time, and it goes out on every network you choose.
+          </p>
 
-            <div className="flex flex-wrap items-center gap-[12px] pt-[4px]">
-              {isAuthenticated ? (
+          <div className="flex flex-wrap items-center justify-center gap-[12px] pt-[4px]">
+            {isAuthenticated ? (
+              <Link
+                href="/launches"
+                className="px-[20px] py-[11px] rounded-[10px] bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E] text-[14px] font-[700] transition-colors"
+              >
+                Open Workspace
+              </Link>
+            ) : (
+              <>
                 <Link
-                  href="/launches"
+                  href="/auth"
                   className="px-[20px] py-[11px] rounded-[10px] bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E] text-[14px] font-[700] transition-colors"
                 >
-                  Open Workspace
+                  Get Started Free
                 </Link>
-              ) : (
-                <>
-                  <Link
-                    href="/auth"
-                    className="px-[20px] py-[11px] rounded-[10px] bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E] text-[14px] font-[700] transition-colors"
-                  >
-                    Get Started Free
-                  </Link>
-                  <Link
-                    href="/auth/login"
-                    className="px-[18px] py-[11px] rounded-[10px] bg-[#10161F] hover:bg-[#161F2C] border border-[#1E293B] text-[#F8FAFC] text-[14px] font-[600] transition-colors"
-                  >
-                    Sign In
-                  </Link>
-                </>
-              )}
-              <Link
-                href="/pricing"
-                className="px-[18px] py-[11px] rounded-[10px] bg-transparent hover:bg-[#10161F] border border-[#1E293B] text-[#CBD5E1] text-[14px] font-[600] transition-colors"
-              >
-                Pricing
-              </Link>
-            </div>
+                <Link
+                  href="/auth/login"
+                  className="px-[18px] py-[11px] rounded-[10px] bg-[#10161F] hover:bg-[#161F2C] border border-[#1E293B] text-[#F8FAFC] text-[14px] font-[600] transition-colors"
+                >
+                  Sign In
+                </Link>
+              </>
+            )}
+            <Link
+              href="/pricing"
+              className="px-[18px] py-[11px] rounded-[10px] bg-transparent hover:bg-[#10161F] border border-[#1E293B] text-[#CBD5E1] text-[14px] font-[600] transition-colors"
+            >
+              Pricing
+            </Link>
+          </div>
 
-            <div className="pt-[10px] flex flex-col gap-[10px]">
-              <span className="text-[11px] font-[600] uppercase tracking-[0.08em] text-[#64748B]">
-                Supported Publishing Channels
-              </span>
-              <div className="flex flex-wrap items-center gap-[10px]">
-                {SUPPORTED_PLATFORMS.map((platform) => (
-                  <div
-                    key={platform.name}
-                    className="inline-flex items-center gap-[7px] px-[10px] py-[6px] rounded-[9px] bg-[#10161F] border border-[#1E293B] text-[12px] font-[500] text-[#CBD5E1]"
-                  >
-                    <img
-                      src={platform.icon}
-                      alt={platform.name}
-                      width={16}
-                      height={16}
-                      className="w-[16px] h-[16px] rounded-[3px] object-contain"
-                    />
-                    <span>{platform.name}</span>
-                  </div>
-                ))}
-              </div>
+          <div className="flex flex-col items-center gap-[12px] pt-[6px]">
+            <div className="flex flex-wrap items-center justify-center gap-[14px]">
+              {LIVE_PLATFORMS.map((platform) => (
+                <img
+                  key={platform.name}
+                  src={platform.icon}
+                  alt={platform.name}
+                  title={platform.name}
+                  width={28}
+                  height={28}
+                  className="w-[28px] h-[28px] rounded-[6px] object-contain"
+                />
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-[8px] text-[13px] text-[#64748B]">
+              <span>Coming soon:</span>
+              {COMING_SOON_PLATFORMS.map((platform) => (
+                <img
+                  key={platform.name}
+                  src={platform.icon}
+                  alt={`${platform.name} (coming soon)`}
+                  title={`${platform.name} (coming soon)`}
+                  width={18}
+                  height={18}
+                  className="w-[18px] h-[18px] rounded-[4px] object-contain opacity-50 grayscale"
+                />
+              ))}
             </div>
           </div>
 
-          {/* Pure HTML/Tailwind Workspace Preview Card */}
-          <div className="lg:col-span-5">
-            <div className="rounded-[20px] bg-[#10161F] border border-[#1E293B] p-[22px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)] flex flex-col gap-[16px]">
-              <div className="flex items-center justify-between border-b border-[#1E293B] pb-[14px]">
-                <div className="flex items-center gap-[8px]">
-                  <span className="w-[9px] h-[9px] rounded-full bg-[#14B8A6]" />
-                  <span className="text-[13px] font-[600] text-[#F8FAFC]">
-                    Publishing Queue · Week View
-                  </span>
-                </div>
-                <span className="px-[9px] py-[3px] rounded-full bg-[#0F3D36] border border-[#14B8A6]/30 text-[#5EEAD4] text-[11px] font-[600]">
-                  3 Channels Active
-                </span>
-              </div>
-
-              <div className="rounded-[12px] bg-[#090D12] border border-[#1E293B] p-[14px] flex flex-col gap-[10px]">
-                <div className="flex items-center justify-between gap-[10px]">
-                  <div className="flex items-center gap-[9px]">
-                    <img
-                      src="/icons/platforms/youtube.png"
-                      alt="YouTube"
-                      width={22}
-                      height={22}
-                      className="w-[22px] h-[22px] rounded-[4px]"
-                    />
-                    <div>
-                      <div className="text-[13px] font-[600] text-[#F8FAFC]">
-                        YouTube Video Release
-                      </div>
-                      <div className="text-[11px] text-[#94A3B8]">
-                        1080p MP4 · Tags &amp; Thumbnail Attached
-                      </div>
-                    </div>
-                  </div>
-                  <span className="px-[8px] py-[3px] rounded-[6px] bg-[#0F3D36] text-[#5EEAD4] text-[11px] font-[600]">
-                    Scheduled
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-[#64748B] border-t border-[#1E293B] pt-[8px]">
-                  <span>Visibility: Public</span>
-                  <span>Friday · 18:00 UTC</span>
-                </div>
-              </div>
-
-              <div className="rounded-[12px] bg-[#090D12] border border-[#1E293B] p-[14px] flex items-center justify-between gap-[10px]">
-                <div className="flex items-center gap-[9px]">
-                  <img
-                    src="/icons/platforms/instagram.png"
-                    alt="Instagram"
-                    width={20}
-                    height={20}
-                    className="w-[20px] h-[20px] rounded-[4px]"
-                  />
-                  <div>
-                    <div className="text-[13px] font-[600] text-[#F8FAFC]">
-                      Reels Cross-Post &amp; Caption
-                    </div>
-                    <div className="text-[11px] text-[#94A3B8]">
-                      Synced from workspace calendar
-                    </div>
-                  </div>
-                </div>
-                <span className="px-[8px] py-[3px] rounded-[6px] bg-[#1E293B] text-[#CBD5E1] text-[11px] font-[600]">
-                  Queued
-                </span>
-              </div>
-
-              <div className="rounded-[12px] bg-[#090D12] border border-[#1E293B] p-[14px] flex items-center justify-between gap-[10px]">
-                <div className="flex items-center gap-[9px]">
-                  <img
-                    src="/icons/platforms/x.png"
-                    alt="X"
-                    width={20}
-                    height={20}
-                    className="w-[20px] h-[20px] rounded-[4px]"
-                  />
-                  <div>
-                    <div className="text-[13px] font-[600] text-[#F8FAFC]">
-                      Launch Announcement Thread
-                    </div>
-                    <div className="text-[11px] text-[#94A3B8]">
-                      Drafted via Postla MCP Connector
-                    </div>
-                  </div>
-                </div>
-                <span className="px-[8px] py-[3px] rounded-[6px] bg-[#1E293B] text-[#5EEAD4] text-[11px] font-[600]">
-                  Ready
-                </span>
-              </div>
-            </div>
+          <div className="relative w-full mt-[28px]">
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-[8%] top-[6%] h-[70%] rounded-full bg-[#14B8A6]/20 blur-[90px]"
+            />
+            <img
+              src="/landing/calendar-month.webp"
+              alt="Postla calendar showing a month of scheduled posts for X, Bluesky and YouTube"
+              width={2400}
+              height={1500}
+              fetchPriority="high"
+              className="relative w-full h-auto rounded-[16px] border border-[#1E293B] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]"
+            />
           </div>
         </section>
 
-        {/* Core Capabilities */}
+        {/* Showcase */}
         <section
           id="features"
-          className="max-w-[1120px] mx-auto px-[20px] py-[44px] border-t border-[#1E293B]"
+          className="max-w-[1120px] mx-auto px-[20px] pb-[40px] flex flex-col gap-[72px] sm:gap-[96px]"
         >
-          <div className="flex flex-col gap-[10px] max-w-[680px] mb-[28px]">
-            <span className="text-[11px] font-[700] uppercase tracking-[0.08em] text-[#5EEAD4]">
-              Core Capabilities
-            </span>
-            <h2 className="text-[26px] sm:text-[32px] font-[700] tracking-[-0.02em] text-[#F8FAFC]">
-              Built for creators, channels, and publishing teams
-            </h2>
-            <p className="text-[14px] leading-[1.6] text-[#94A3B8]">
-              Postla brings video uploads, cross-channel scheduling, analytics,
-              and AI workflow integrations together under clear user control.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]">
-            {CAPABILITIES.map((item) => (
+          {SHOWCASE.map((item, index) => (
+            <div
+              key={item.title}
+              className="grid grid-cols-1 md:grid-cols-12 gap-[28px] md:gap-[48px] items-center"
+            >
               <div
-                key={item.title}
-                className="rounded-[16px] bg-[#10161F] border border-[#1E293B] p-[24px] flex flex-col gap-[10px]"
+                className={`md:col-span-4 flex flex-col gap-[12px] ${
+                  index % 2 === 1 ? 'md:order-2' : ''
+                }`}
               >
-                <span className="text-[11px] font-[700] tracking-[0.06em] text-[#14B8A6]">
-                  {item.tag}
-                </span>
-                <h3 className="text-[18px] font-[600] text-[#F8FAFC]">
+                <h2 className="text-[26px] sm:text-[32px] leading-[1.15] font-[700] tracking-[-0.02em] text-[#F8FAFC]">
+                  {item.title}
+                </h2>
+                <p className="text-[16px] leading-[1.6] text-[#94A3B8]">
+                  {item.description}
+                </p>
+              </div>
+              <img
+                src={item.image}
+                alt={item.alt}
+                width={item.width}
+                height={item.height}
+                loading="lazy"
+                className="md:col-span-8 w-full h-auto rounded-[14px] border border-[#1E293B] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)]"
+              />
+            </div>
+          ))}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-[24px] border-t border-[#1E293B] pt-[36px]">
+            {MORE_FEATURES.map((item) => (
+              <div key={item.title} className="flex flex-col gap-[6px]">
+                <h3 className="text-[16px] font-[600] text-[#F8FAFC]">
                   {item.title}
                 </h3>
-                <p className="text-[14px] leading-[1.65] text-[#CBD5E1]">
+                <p className="text-[14px] leading-[1.6] text-[#94A3B8]">
                   {item.description}
                 </p>
               </div>
@@ -386,34 +334,28 @@ export function LandingPage({
         </section>
 
         {/* How It Works */}
-        <section className="max-w-[1120px] mx-auto px-[20px] py-[44px] border-t border-[#1E293B]">
-          <div className="flex flex-col gap-[10px] max-w-[680px] mb-[28px]">
-            <span className="text-[11px] font-[700] uppercase tracking-[0.08em] text-[#5EEAD4]">
-              How Postla Works
-            </span>
-            <h2 className="text-[26px] sm:text-[32px] font-[700] tracking-[-0.02em] text-[#F8FAFC]">
-              From channel connection to scheduled publish in three steps
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
+        <section className="max-w-[1120px] mx-auto px-[20px] py-[56px]">
+          <h2 className="text-[26px] sm:text-[32px] font-[700] tracking-[-0.02em] text-[#F8FAFC] mb-[28px]">
+            Up and running in three steps
+          </h2>
+          <ol className="grid grid-cols-1 md:grid-cols-3 gap-[18px]">
             {WORKFLOW_STEPS.map((item) => (
-              <div
+              <li
                 key={item.step}
-                className="rounded-[16px] bg-[#10161F] border border-[#1E293B] p-[24px] flex flex-col gap-[10px]"
+                className="rounded-[16px] bg-[#10161F] border border-[#1E293B] p-[24px] flex flex-col gap-[8px]"
               >
-                <span className="text-[13px] font-[700] text-[#14B8A6]">
+                <span className="w-[30px] h-[30px] rounded-full bg-[#0F3D36] text-[#5EEAD4] text-[14px] font-[700] flex items-center justify-center">
                   {item.step}
                 </span>
                 <h3 className="text-[17px] font-[600] text-[#F8FAFC]">
                   {item.title}
                 </h3>
-                <p className="text-[14px] leading-[1.65] text-[#94A3B8]">
+                <p className="text-[14px] leading-[1.6] text-[#94A3B8]">
                   {item.description}
                 </p>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         </section>
 
         {/* Google & YouTube API Data Transparency */}

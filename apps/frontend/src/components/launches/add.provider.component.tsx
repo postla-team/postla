@@ -514,6 +514,16 @@ const ChromeExtensionWarning: FC<{
 
 const HIDDEN_UI_PROVIDERS = new Set(['vk']);
 
+// Shown in the "Coming Soon" group even when the backend has them enabled,
+// so existing channels keep reconnecting while new connections are paused.
+const COMING_SOON_UI_PROVIDERS = new Set(['youtube']);
+
+const isProviderAvailable = (item: {
+  identifier: string;
+  isConfigured?: boolean;
+}) =>
+  item.isConfigured !== false && !COMING_SOON_UI_PROVIDERS.has(item.identifier);
+
 const fuzzyMatch = (query: string, text: string): boolean => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -768,12 +778,12 @@ export const AddProviderComponent: FC<{
   );
 
   const configuredSocial = useMemo(
-    () => filteredSocial.filter((item) => item.isConfigured !== false),
+    () => filteredSocial.filter(isProviderAvailable),
     [filteredSocial]
   );
 
   const unconfiguredSocial = useMemo(
-    () => filteredSocial.filter((item) => item.isConfigured === false),
+    () => filteredSocial.filter((item) => !isProviderAvailable(item)),
     [filteredSocial]
   );
 
@@ -783,7 +793,7 @@ export const AddProviderComponent: FC<{
   );
 
   const renderCard = (item: (typeof social)[number]) => {
-    const isAvailable = item.isConfigured !== false;
+    const isAvailable = isProviderAvailable(item);
     const tooltipText = isAvailable ? item.toolTip : notConfiguredText;
 
     return (

@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "./apps/backend", "exec", "dotenv", "-e", "../../.env", "--", "node", "dist/apps/backend/src/main.js"],
+      "port": 3000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "./apps/frontend", "run", "dev"],
+      "port": 4200
+    }
+  ]
+}
