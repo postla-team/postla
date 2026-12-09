@@ -1,16 +1,24 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import {
   BYOK_AI_PROVIDERS,
   BYOK_AI_PROVIDER_MAP,
   ByokAiProviderId,
   ByokRemoteModel,
+  getByokAiErrorMessage,
 } from '@gitroom/nestjs-libraries/ai/ai-providers.config';
 
 function formatContextLength(ctx?: number): string | null {
@@ -47,6 +55,7 @@ interface AiProviderStatus {
 export const AiProviderComponent = () => {
   const fetch = useFetch();
   const toast = useToaster();
+  const t = useT();
   const user = useUser();
   const { mutate: globalMutate } = useSWRConfig();
 
@@ -142,7 +151,14 @@ export const AiProviderComponent = () => {
         if (!res.ok || !json?.ok) {
           if (!(opts?.silent && json?.requiresApiKey)) {
             setModelsError(
-              json?.message || json?.error || 'Model listesi alınamadı.'
+              getByokAiErrorMessage(
+                t,
+                json,
+                t(
+                  'ai_provider_models_fetch_failed',
+                  'Could not load the model list.'
+                )
+              )
             );
           }
           return;
@@ -160,7 +176,13 @@ export const AiProviderComponent = () => {
           return;
         }
         if (!opts?.silent) {
-          setModelsError(err?.message || 'Model listesi alınamadı.');
+          setModelsError(
+            err?.message ||
+              t(
+                'ai_provider_models_fetch_failed',
+                'Could not load the model list.'
+              )
+          );
         }
       } finally {
         if (reqId === modelsReqIdRef.current) {
@@ -168,7 +190,7 @@ export const AiProviderComponent = () => {
         }
       }
     },
-    [fetch]
+    [fetch, t]
   );
 
   useEffect(() => {
@@ -185,7 +207,14 @@ export const AiProviderComponent = () => {
       return;
     }
     void fetchModels(selectedProvider, { silent: true });
-  }, [initialized, selectedProvider, isReadOnly, data?.source, data?.provider, fetchModels]);
+  }, [
+    initialized,
+    selectedProvider,
+    isReadOnly,
+    data?.source,
+    data?.provider,
+    fetchModels,
+  ]);
 
   const remoteModels = useMemo(
     () => modelsByProvider[selectedProvider] || [],
@@ -224,7 +253,14 @@ export const AiProviderComponent = () => {
       }
       return true;
     });
-  }, [remoteModels, modelSearch, hasFreeFlag, onlyFree, hasToolsFlag, onlyTools]);
+  }, [
+    remoteModels,
+    modelSearch,
+    hasFreeFlag,
+    onlyFree,
+    hasToolsFlag,
+    onlyTools,
+  ]);
 
   const visibleModels = useMemo(
     () => filteredModels.slice(0, 120),
@@ -268,19 +304,35 @@ export const AiProviderComponent = () => {
       if (!res.ok || !json.ok) {
         setTestResult({
           ok: false,
-          message:
-            json?.message || json?.error || 'Bağlantı testi başarısız oldu.',
+          message: getByokAiErrorMessage(
+            t,
+            json,
+            t('ai_provider_test_failed', 'Connection test failed.')
+          ),
         });
       } else {
         setTestResult({
           ok: true,
-          message: `Bağlantı başarılı (${json.model}): "${json.reply}"`,
+          message: t(
+            'ai_provider_test_success',
+            'Connection successful ({{model}}): "{{reply}}"',
+            {
+              model: json.model,
+              reply: json.reply,
+              interpolation: { escapeValue: false },
+            }
+          ),
         });
       }
     } catch (err: any) {
       setTestResult({
         ok: false,
-        message: err?.message || 'Bağlantı testi sırasında hata oluştu.',
+        message:
+          err?.message ||
+          t(
+            'ai_provider_test_error',
+            'An error occurred during the connection test.'
+          ),
       });
     } finally {
       setTesting(false);
@@ -297,7 +349,11 @@ export const AiProviderComponent = () => {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const msg = json?.message || 'Ayarlar kaydedilemedi.';
+        const msg = getByokAiErrorMessage(
+          t,
+          json,
+          t('ai_provider_save_failed', 'Could not save settings.')
+        );
         setTestResult({ ok: false, message: msg });
         toast.show(msg, 'warning');
         return;
@@ -307,11 +363,18 @@ export const AiProviderComponent = () => {
       setApiKey('');
       setTestResult({
         ok: true,
-        message: 'AI sağlayıcısı şifreli olarak kaydedildi.',
+        message: t(
+          'ai_provider_saved_encrypted',
+          'AI provider saved with encryption.'
+        ),
       });
-      toast.show('AI sağlayıcısı kaydedildi', 'success');
+      toast.show(t('ai_provider_saved', 'AI provider saved'), 'success');
     } catch (err: any) {
-      toast.show(err?.message || 'Ayarlar kaydedilemedi.', 'warning');
+      toast.show(
+        err?.message ||
+          t('ai_provider_save_failed', 'Could not save settings.'),
+        'warning'
+      );
     } finally {
       setSaving(false);
     }
@@ -329,7 +392,7 @@ export const AiProviderComponent = () => {
       await globalMutate('/user/self');
       setApiKey('');
       setBaseUrl('');
-      toast.show('AI sağlayıcısı kaldırıldı', 'success');
+      toast.show(t('ai_provider_removed', 'AI provider removed'), 'success');
     } finally {
       setRemoving(false);
     }
@@ -338,7 +401,7 @@ export const AiProviderComponent = () => {
   if (isLoading) {
     return (
       <div className="my-[16px] bg-sixth border border-fifth rounded-[8px] p-[24px] text-newTextColor/70">
-        AI sağlayıcı ayarları yükleniyor...
+        {t('ai_provider_loading_settings', 'Loading AI provider settings...')}
       </div>
     );
   }
@@ -347,12 +410,13 @@ export const AiProviderComponent = () => {
     <div className="flex flex-col gap-[20px]">
       <div className="flex flex-col gap-[6px]">
         <h3 className="text-[20px] font-[600] text-newTextColor">
-          AI Sağlayıcı (Kendi API Anahtarını Getir · BYOK)
+          {t('ai_provider_title', 'AI Provider (Bring Your Own Key · BYOK)')}
         </h3>
         <p className="text-[13px] text-textItemBlur leading-[1.6]">
-          Site içi AI asistanını ek komisyon olmadan kendi ücretsiz veya
-          ücretli API anahtarınızla kullanın. Anahtarınız sunucuda şifreli
-          saklanır ve yalnızca seçtiğiniz sağlayıcıya istek atılır.
+          {t(
+            'ai_provider_subtitle',
+            'Use the in-app AI assistant with your own free or paid API key at no extra commission. Your key is stored encrypted on the server and requests are sent only to the provider you choose.'
+          )}
         </p>
       </div>
 
@@ -360,14 +424,21 @@ export const AiProviderComponent = () => {
         <div className="rounded-[10px] border border-emerald-500/40 bg-emerald-500/10 p-[16px] flex flex-wrap items-center justify-between gap-[12px]">
           <div className="flex flex-col gap-[4px]">
             <div className="text-[14px] font-[600] text-emerald-300">
-              Aktif Sağlayıcı:{' '}
-              {BYOK_AI_PROVIDER_MAP[data.provider]?.name || data.provider}
+              {t('ai_provider_active_provider', 'Active Provider:')}{' '}
+              {BYOK_AI_PROVIDER_MAP[data.provider]?.nameKey
+                ? t(
+                    BYOK_AI_PROVIDER_MAP[data.provider].nameKey!,
+                    BYOK_AI_PROVIDER_MAP[data.provider].name
+                  )
+                : BYOK_AI_PROVIDER_MAP[data.provider]?.name || data.provider}
             </div>
             <div className="text-[12px] text-newTextColor/80">
-              Model: <code className="font-mono">{data.model}</code>
+              {t('ai_provider_model_label', 'Model:')}{' '}
+              <code className="font-mono">{data.model}</code>
               {data.apiKeyMasked ? (
                 <>
-                  {' · '}Anahtar:{' '}
+                  {' · '}
+                  {t('ai_provider_key_label', 'Key:')}{' '}
                   <code className="font-mono">{data.apiKeyMasked}</code>
                 </>
               ) : null}
@@ -385,7 +456,9 @@ export const AiProviderComponent = () => {
               onClick={handleRemove}
               className="px-[14px] py-[8px] rounded-[8px] border border-red-500/40 text-red-400 text-[13px] font-[500] hover:bg-red-500/10 disabled:opacity-50"
             >
-              {removing ? 'Kaldırılıyor...' : 'Bağlantıyı Kaldır'}
+              {removing
+                ? t('ai_provider_removing', 'Removing...')
+                : t('ai_provider_remove_connection', 'Remove Connection')}
             </button>
           )}
         </div>
@@ -397,18 +470,29 @@ export const AiProviderComponent = () => {
             <div className="flex items-center gap-[8px]">
               <span className="w-[8px] h-[8px] rounded-full bg-[#14B8A6]" />
               <span className="text-[14px] font-[700] text-[#5EEAD4]">
-                Köpük (Postla AI) Aktif
+                {t('ai_provider_kopuk_active', 'Köpük (Postla AI) Active')}
               </span>
               {(data.fallbackCount || 0) > 1 && (
                 <span className="px-[8px] py-[2px] rounded-full bg-boxHover border border-newBorder text-[11px] font-[600] text-newTextColor/85">
-                  {data.fallbackCount} yedekli sağlayıcı zinciri
+                  {t(
+                    'ai_provider_fallback_chain',
+                    '{{total}} provider fallback chain',
+                    { total: data.fallbackCount }
+                  )}
                 </span>
               )}
             </div>
             {data.quota && !data.quota.unlimited && (
               <span className="text-[12.5px] font-[600] text-newTextColor">
-                Bu ay: {data.quota.used} / {data.quota.limit} mesaj (Kalan:{' '}
-                {data.quota.remaining})
+                {t(
+                  'ai_provider_monthly_quota',
+                  'This month: {{used}} / {{limit}} messages (Remaining: {{remaining}})',
+                  {
+                    used: data.quota.used,
+                    limit: data.quota.limit,
+                    remaining: data.quota.remaining,
+                  }
+                )}
               </span>
             )}
           </div>
@@ -426,17 +510,20 @@ export const AiProviderComponent = () => {
             </div>
           )}
           <div className="text-[12.5px] text-newTextColor/80">
-            Şu anda ek bir kurulum yapmadan Postla&apos;nın AI asistanı Köpük&apos;ü
-            kullanıyorsunuz. Sınırsız kullanım ve özel model seçimi için
-            aşağıdan kendi API anahtarınızı (BYOK) bağlayabilirsiniz.
+            {t(
+              'ai_provider_server_info',
+              "You are using Postla's AI assistant Köpük with no extra setup. For unlimited usage and your own model choice, connect your own API key (BYOK) below."
+            )}
           </div>
         </div>
       )}
 
       {isReadOnly && (
         <div className="rounded-[10px] border border-amber-500/30 bg-amber-500/10 p-[12px] text-[13px] text-amber-200">
-          Çalışma alanı AI sağlayıcı ayarlarını yalnızca yöneticiler (Admin /
-          SuperAdmin) değiştirebilir.
+          {t(
+            'ai_provider_readonly_notice',
+            'Only admins (Admin / SuperAdmin) can change the workspace AI provider settings.'
+          )}
         </div>
       )}
 
@@ -457,14 +544,16 @@ export const AiProviderComponent = () => {
               <div className="flex flex-col gap-[6px]">
                 <div className="flex items-center justify-between gap-[8px]">
                   <span className="text-[14px] font-[600] text-newTextColor">
-                    {provider.name}
+                    {provider.nameKey
+                      ? t(provider.nameKey, provider.name)
+                      : provider.name}
                   </span>
                   <span className="text-[11px] px-[8px] py-[2px] rounded-full bg-newColColor text-newTextColor/80 whitespace-nowrap">
-                    {provider.badge}
+                    {t(provider.badgeKey, provider.badge)}
                   </span>
                 </div>
                 <p className="text-[12px] text-textItemBlur leading-[1.45]">
-                  {provider.description}
+                  {t(provider.descriptionKey, provider.description)}
                 </p>
               </div>
               <a
@@ -474,7 +563,11 @@ export const AiProviderComponent = () => {
                 onClick={(e) => e.stopPropagation()}
                 className="text-[12px] text-emerald-400 hover:underline font-[500] inline-flex items-center gap-[4px] w-fit"
               >
-                API Anahtarı Al ({provider.docsLabel}) ↗
+                {t('ai_provider_get_api_key', 'Get API Key ({{label}})', {
+                  label: provider.docsLabel,
+                  interpolation: { escapeValue: false },
+                })}{' '}
+                ↗
               </a>
             </div>
           );
@@ -484,7 +577,12 @@ export const AiProviderComponent = () => {
       <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[20px] flex flex-col gap-[16px]">
         <div className="flex items-center justify-between gap-[12px] flex-wrap">
           <div className="text-[15px] font-[600] text-newTextColor">
-            {activeConfig.name} Yapılandırması
+            {t('ai_provider_configuration', '{{name}} Configuration', {
+              name: activeConfig.nameKey
+                ? t(activeConfig.nameKey, activeConfig.name)
+                : activeConfig.name,
+              interpolation: { escapeValue: false },
+            })}
           </div>
           <a
             href={activeConfig.docsUrl}
@@ -514,20 +612,23 @@ export const AiProviderComponent = () => {
               className="h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
             />
             <span className="text-[12px] text-textItemBlur">
-              Postla bulut sunucularından çalıştığı için{' '}
-              <code>localhost</code> / yerel IP adreslerine erişilemez; yalnızca
-              internete açık HTTPS OpenAI-uyumlu uç noktalar (<code>/v1</code>)
-              desteklenir.
+              {t(
+                'ai_provider_localhost_hint',
+                'Because Postla runs on cloud servers, localhost / local IP addresses cannot be reached; only public HTTPS OpenAI-compatible endpoints (/v1) are supported.'
+              )}
             </span>
           </div>
         )}
 
         <div className="flex flex-col gap-[6px]">
           <label className="text-[13px] font-[500] text-newTextColor">
-            API Anahtarı{' '}
+            {t('ai_provider_api_key_label', 'API Key')}{' '}
             {!activeConfig.requiresApiKey && (
               <span className="text-textItemBlur font-[400]">
-                (sunucunuz gerektiriyorsa opsiyonel)
+                {t(
+                  'ai_provider_api_key_optional',
+                  '(optional if your server requires it)'
+                )}
               </span>
             )}
           </label>
@@ -539,8 +640,15 @@ export const AiProviderComponent = () => {
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={
                 isSameAsSaved && data?.apiKeyMasked
-                  ? `Mevcut kayıtlı anahtar: ${data.apiKeyMasked} (değiştirmek için yenisini yazın)`
-                  : 'API anahtarınızı yapıştırın'
+                  ? t(
+                      'ai_provider_api_key_saved_placeholder',
+                      'Current saved key: {{key}} (type a new one to change it)',
+                      {
+                        key: data.apiKeyMasked,
+                        interpolation: { escapeValue: false },
+                      }
+                    )
+                  : t('ai_provider_api_key_placeholder', 'Paste your API key')
               }
               autoComplete="new-password"
               className="flex-1 h-[42px] px-[12px] rounded-[8px] border border-newBorder bg-newBgColor text-[14px] text-newTextColor outline-none focus:border-emerald-500 disabled:opacity-50"
@@ -550,7 +658,9 @@ export const AiProviderComponent = () => {
               onClick={() => setShowKey((prev) => !prev)}
               className="px-[12px] h-[42px] rounded-[8px] border border-newBorder bg-newBgColor text-[12px] text-newTextColor/80 hover:text-newTextColor"
             >
-              {showKey ? 'Gizle' : 'Göster'}
+              {showKey
+                ? t('ai_provider_hide', 'Hide')
+                : t('ai_provider_show', 'Show')}
             </button>
           </div>
         </div>
@@ -558,11 +668,15 @@ export const AiProviderComponent = () => {
         <div className="flex flex-col gap-[10px]">
           <div className="flex items-center justify-between gap-[8px] flex-wrap">
             <label className="text-[13px] font-[500] text-newTextColor">
-              Model Adı
+              {t('ai_provider_model_name', 'Model Name')}
             </label>
             {remoteModels.length > 0 && (
               <span className="text-[11px] text-emerald-400">
-                {remoteModels.length} canlı model yüklendi
+                {t(
+                  'ai_provider_live_models_loaded',
+                  '{{total}} live models loaded',
+                  { total: remoteModels.length }
+                )}
               </span>
             )}
           </div>
@@ -588,10 +702,10 @@ export const AiProviderComponent = () => {
                 className="px-[14px] h-[42px] rounded-[8px] border border-newBorder bg-newBgColor text-[12px] font-[500] text-newTextColor hover:bg-boxHover disabled:opacity-50 whitespace-nowrap"
               >
                 {loadingModels
-                  ? 'Yükleniyor...'
+                  ? t('ai_provider_loading', 'Loading...')
                   : remoteModels.length > 0
-                  ? 'Yenile'
-                  : 'Modelleri Getir'}
+                  ? t('ai_provider_refresh', 'Refresh')
+                  : t('ai_provider_fetch_models', 'Fetch Models')}
               </button>
             )}
           </div>
@@ -609,7 +723,10 @@ export const AiProviderComponent = () => {
                   type="text"
                   value={modelSearch}
                   onChange={(e) => setModelSearch(e.target.value)}
-                  placeholder="Model ara... (örn. free, gemma, qwen, claude, llama)"
+                  placeholder={t(
+                    'ai_provider_search_models',
+                    'Search models... (e.g. free, gemma, qwen, claude, llama)'
+                  )}
                   className="flex-1 min-w-[180px] h-[34px] px-[10px] rounded-[6px] border border-newBorder bg-newBgColorInner text-[13px] text-newTextColor outline-none focus:border-emerald-500"
                 />
                 {hasFreeFlag && (
@@ -623,7 +740,9 @@ export const AiProviderComponent = () => {
                         : 'border-newBorder bg-newBgColorInner text-textItemBlur hover:text-newTextColor'
                     )}
                   >
-                    Sadece Ücretsiz ({freeCount})
+                    {t('ai_provider_only_free', 'Free only ({{total}})', {
+                      total: freeCount,
+                    })}
                   </button>
                 )}
                 {hasToolsFlag && (
@@ -637,7 +756,11 @@ export const AiProviderComponent = () => {
                         : 'border-newBorder bg-newBgColorInner text-textItemBlur hover:text-newTextColor'
                     )}
                   >
-                    Agent / Tool Uyumlu ({toolsCount})
+                    {t(
+                      'ai_provider_tools_compatible',
+                      'Agent / Tool compatible ({{total}})',
+                      { total: toolsCount }
+                    )}
                   </button>
                 )}
                 <span className="text-[11px] text-textItemBlur ml-auto whitespace-nowrap">
@@ -674,7 +797,7 @@ export const AiProviderComponent = () => {
                         <div className="flex items-center gap-[6px] shrink-0">
                           {item.isFree === true && (
                             <span className="px-[7px] py-[2px] rounded-full text-[11px] font-[500] bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                              Ücretsiz
+                              {t('ai_provider_free', 'Free')}
                             </span>
                           )}
                           {item.isFree === false &&
@@ -699,14 +822,22 @@ export const AiProviderComponent = () => {
                   })}
                   {filteredModels.length > visibleModels.length && (
                     <div className="px-[12px] py-[8px] text-[11px] text-textItemBlur text-center bg-newBgColorInner">
-                      İlk {visibleModels.length} model gösteriliyor — daha
-                      spesifik arama yapabilirsiniz.
+                      {t(
+                        'ai_provider_showing_first',
+                        'Showing the first {{total}} models — try a more specific search.',
+                        { total: visibleModels.length }
+                      )}
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="p-[16px] text-center text-[12px] text-textItemBlur flex flex-col items-center gap-[8px]">
-                  <span>Seçili filtrelere uyan model bulunamadı.</span>
+                  <span>
+                    {t(
+                      'ai_provider_no_models_match',
+                      'No models match the selected filters.'
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -716,7 +847,7 @@ export const AiProviderComponent = () => {
                     }}
                     className="px-[10px] py-[4px] rounded-[6px] border border-newBorder bg-newBgColorInner text-newTextColor hover:bg-boxHover"
                   >
-                    Filtreleri temizle
+                    {t('ai_provider_clear_filters', 'Clear filters')}
                   </button>
                 </div>
               )}
@@ -764,7 +895,9 @@ export const AiProviderComponent = () => {
               onClick={handleTest}
               className="h-[40px] px-[16px] rounded-[8px] border border-newBorder bg-newBgColor text-[13px] font-[500] text-newTextColor hover:bg-boxHover disabled:opacity-50"
             >
-              {testing ? 'Test Ediliyor...' : 'Bağlantıyı Test Et'}
+              {testing
+                ? t('ai_provider_testing', 'Testing...')
+                : t('ai_provider_test_connection', 'Test Connection')}
             </button>
             <button
               type="button"
@@ -772,7 +905,9 @@ export const AiProviderComponent = () => {
               onClick={handleSave}
               className="h-[40px] px-[20px] rounded-[8px] bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-[600] disabled:opacity-50"
             >
-              {saving ? 'Kaydediliyor...' : 'Kaydet'}
+              {saving
+                ? t('ai_provider_saving', 'Saving...')
+                : t('ai_provider_save', 'Save')}
             </button>
           </div>
         )}

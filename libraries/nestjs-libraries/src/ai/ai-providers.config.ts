@@ -20,8 +20,11 @@ export interface ByokRemoteModel {
 export interface ByokAiProviderConfig {
   id: ByokAiProviderId;
   name: string;
+  nameKey?: string;
   badge: string;
+  badgeKey: string;
   description: string;
+  descriptionKey: string;
   baseUrl: string;
   baseUrlPlaceholder?: string;
   docsUrl: string;
@@ -37,9 +40,11 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'cloudflare',
     name: 'Cloudflare Workers AI',
-    badge: '10K Neuron/gün · Ticari · ZDR',
+    badge: '10K Neurons/day · Commercial · ZDR',
+    badgeKey: 'ai_provider_badge_cloudflare',
     description:
-      'Cloudflare hesabınızla günlük 10.000 ücretsiz Neuron, ticari kullanım izni ve sıfır veri saklama (ZDR) ile 262K bağlamlı modelleri çalıştırın.',
+      'Run 262K-context models with your Cloudflare account: 10,000 free Neurons per day, commercial use allowed and zero data retention (ZDR).',
+    descriptionKey: 'ai_provider_desc_cloudflare',
     baseUrl: '',
     baseUrlPlaceholder:
       'https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1',
@@ -59,9 +64,11 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'openrouter',
     name: 'OpenRouter',
-    badge: 'Ücretsiz modeller var',
+    badge: 'Free models available',
+    badgeKey: 'ai_provider_badge_openrouter',
     description:
-      'Tek API anahtarıyla yüzlerce modeli canlı olarak çekin; otomatik ücretsiz rota (`openrouter/free`) ve `:free` etiketli modelleri kullanın.',
+      'Load hundreds of models live with a single API key; use the automatic free route (`openrouter/free`) and models tagged `:free`.',
+    descriptionKey: 'ai_provider_desc_openrouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     docsUrl: 'https://openrouter.ai/keys',
     docsLabel: 'openrouter.ai/keys',
@@ -83,9 +90,11 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'zai',
     name: 'Z.ai (Zhipu GLM)',
-    badge: 'Ücretsiz Flash · 131K',
+    badge: 'Free Flash · 131K',
+    badgeKey: 'ai_provider_badge_zai',
     description:
-      'Kredi kartı gerektirmeden 131K bağlamlı GLM-4.7-Flash modelini ücretsiz kullanın (veri eğitimi yok).',
+      'Use the 131K-context GLM-4.7-Flash model for free without a credit card (no training on your data).',
+    descriptionKey: 'ai_provider_desc_zai',
     baseUrl: 'https://api.z.ai/api/paas/v4',
     docsUrl: 'https://z.ai/manage-apikey/apikey-list',
     docsLabel: 'z.ai',
@@ -97,9 +106,10 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'gemini',
     name: 'Google Gemini',
-    badge: 'Ücretsiz kota',
-    description:
-      'Google AI Studio üzerinden alacağınız anahtarla Gemini modellerini bağlayın.',
+    badge: 'Free quota',
+    badgeKey: 'ai_provider_badge_gemini',
+    description: 'Connect Gemini models with a key from Google AI Studio.',
+    descriptionKey: 'ai_provider_desc_gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     docsUrl: 'https://aistudio.google.com/apikey',
     docsLabel: 'aistudio.google.com/apikey',
@@ -116,9 +126,11 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'nvidia',
     name: 'NVIDIA NIM',
-    badge: 'Ücretsiz kredi',
+    badge: 'Free credits',
+    badgeKey: 'ai_provider_badge_nvidia',
     description:
-      'NVIDIA developer hesabınızdaki ücretsiz NIM API kredisiyle Llama/Qwen/DeepSeek çalıştırın.',
+      'Run Llama/Qwen/DeepSeek with the free NIM API credits in your NVIDIA developer account.',
+    descriptionKey: 'ai_provider_desc_nvidia',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     docsUrl: 'https://build.nvidia.com/explore/discover',
     docsLabel: 'build.nvidia.com',
@@ -136,9 +148,11 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'groq',
     name: 'Groq',
-    badge: 'Ücretsiz + Çok Hızlı',
+    badge: 'Free + Very Fast',
+    badgeKey: 'ai_provider_badge_groq',
     description:
-      'Düşük gecikmeli Groq LPU altyapısı ve ücretsiz geliştirici kotası.',
+      'Low-latency Groq LPU infrastructure with a free developer quota.',
+    descriptionKey: 'ai_provider_desc_groq',
     baseUrl: 'https://api.groq.com/openai/v1',
     docsUrl: 'https://console.groq.com/keys',
     docsLabel: 'console.groq.com/keys',
@@ -155,8 +169,10 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   {
     id: 'openai',
     name: 'OpenAI',
-    badge: 'Standart',
-    description: 'Kendi OpenAI API anahtarınızla GPT modellerini kullanın.',
+    badge: 'Standard',
+    badgeKey: 'ai_provider_badge_openai',
+    description: 'Use GPT models with your own OpenAI API key.',
+    descriptionKey: 'ai_provider_desc_openai',
     baseUrl: 'https://api.openai.com/v1',
     docsUrl: 'https://platform.openai.com/api-keys',
     docsLabel: 'platform.openai.com',
@@ -167,10 +183,13 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
   },
   {
     id: 'ollama',
-    name: 'Ollama / Özel Sunucu',
-    badge: 'Uzak HTTPS',
+    name: 'Ollama / Custom Server',
+    nameKey: 'ai_provider_name_ollama',
+    badge: 'Remote HTTPS',
+    badgeKey: 'ai_provider_badge_ollama',
     description:
-      'Ollama Cloud (https://ollama.com/v1) veya internete açık OpenAI-uyumlu HTTPS sunucunuzu bağlayın (localhost erişilemez).',
+      'Connect Ollama Cloud (https://ollama.com/v1) or your public OpenAI-compatible HTTPS server (localhost is not reachable).',
+    descriptionKey: 'ai_provider_desc_ollama',
     baseUrl: 'https://ollama.com/v1',
     baseUrlPlaceholder: 'https://ollama.com/v1',
     docsUrl: 'https://ollama.com/settings/keys',
@@ -188,6 +207,32 @@ export const BYOK_AI_PROVIDERS: readonly ByokAiProviderConfig[] = [
     requiresApiKey: false,
   },
 ] as const;
+
+export interface ByokAiErrorResponse {
+  message?: string;
+  error?: string;
+  errorKey?: string;
+  errorParams?: Record<string, string | number>;
+}
+
+export const getByokAiErrorMessage = (
+  t: (
+    key: string,
+    fallback: string,
+    options?: Record<string, unknown>
+  ) => string,
+  json: ByokAiErrorResponse | null | undefined,
+  fallback: string
+): string => {
+  const message = json?.message || json?.error || fallback;
+  if (!json?.errorKey) {
+    return message;
+  }
+  return t(json.errorKey, message, {
+    ...json.errorParams,
+    interpolation: { escapeValue: false },
+  });
+};
 
 export const BYOK_AI_PROVIDER_MAP = Object.fromEntries(
   BYOK_AI_PROVIDERS.map((provider) => [provider.id, provider])

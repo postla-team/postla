@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { AdminNav } from '@gitroom/frontend/components/admin/admin-nav.component';
 import {
@@ -13,6 +14,7 @@ import {
   BYOK_AI_PROVIDER_MAP,
   ByokAiProviderId,
   ByokRemoteModel,
+  getByokAiErrorMessage,
 } from '@gitroom/nestjs-libraries/ai/ai-providers.config';
 
 interface ServerSlotApi {
@@ -54,6 +56,7 @@ export const AdminAiComponent: FC = () => {
   const user = useUser();
   const fetch = useFetch();
   const toaster = useToaster();
+  const t = useT();
 
   const [enabled, setEnabled] = useState(true);
   const [slots, setSlots] = useState<EditableSlot[]>([]);
@@ -190,7 +193,13 @@ export const AdminAiComponent: FC = () => {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json?.message || 'Kaydedilemedi.');
+        throw new Error(
+          getByokAiErrorMessage(
+            t,
+            json,
+            t('ai_provider_save_failed', 'Could not save settings.')
+          )
+        );
       }
       setEnabled(Boolean(json.enabled));
       setSlots(toEditableSlots(json.slots || []));
@@ -202,7 +211,7 @@ export const AdminAiComponent: FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [enabled, slots, fetch, mutate, toaster]);
+  }, [enabled, slots, fetch, mutate, toaster, t]);
 
   const handleTestSlot = useCallback(
     async (slot: EditableSlot) => {
@@ -232,7 +241,11 @@ export const AdminAiComponent: FC = () => {
               }
             : {
                 ok: false,
-                message: json?.error || json?.message || 'Test başarısız oldu.',
+                message: getByokAiErrorMessage(
+                  t,
+                  json,
+                  t('ai_provider_test_failed', 'Connection test failed.')
+                ),
               },
         }));
       } catch (err: any) {
@@ -247,7 +260,7 @@ export const AdminAiComponent: FC = () => {
         setTestingId(null);
       }
     },
-    [fetch]
+    [fetch, t]
   );
 
   const handleFetchModels = useCallback(
@@ -271,7 +284,14 @@ export const AdminAiComponent: FC = () => {
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json?.ok) {
           toaster.show(
-            json?.error || json?.message || 'Model listesi alınamadı.',
+            getByokAiErrorMessage(
+              t,
+              json,
+              t(
+                'ai_provider_models_fetch_failed',
+                'Could not load the model list.'
+              )
+            ),
             'warning'
           );
           return;
@@ -286,7 +306,7 @@ export const AdminAiComponent: FC = () => {
         setLoadingModelsId(null);
       }
     },
-    [fetch, toaster]
+    [fetch, toaster, t]
   );
 
   if (!user?.isSuperAdmin) {
@@ -338,10 +358,9 @@ export const AdminAiComponent: FC = () => {
               </div>
               <p className="text-[13px] text-textItemBlur">
                 İstersen tek tıkla önerilen Cloudflare Workers AI → OpenRouter →
-                Z.ai üçlü zincirini ekleyebilirsin (Cloudflare Account ID
-                sunucu ortamından otomatik doldurulur; OpenRouter hesabına tek
-                seferlik $10 kredi yüklemek :free limitini 1.000 istek/güne
-                çıkarır).
+                Z.ai üçlü zincirini ekleyebilirsin (Cloudflare Account ID sunucu
+                ortamından otomatik doldurulur; OpenRouter hesabına tek seferlik
+                $10 kredi yüklemek :free limitini 1.000 istek/güne çıkarır).
               </p>
               <button
                 type="button"
@@ -391,7 +410,7 @@ export const AdminAiComponent: FC = () => {
                         {index === 0 ? '#1 Birincil' : `#${index + 1} Yedek`}
                       </span>
                       <span className="text-[15px] font-[700] text-newTextColor">
-                        {cfg.name}
+                        {cfg.nameKey ? t(cfg.nameKey, cfg.name) : cfg.name}
                       </span>
                       <a
                         href={cfg.docsUrl}
@@ -501,8 +520,7 @@ export const AdminAiComponent: FC = () => {
                     <div className="flex flex-col gap-[6px]">
                       <div className="flex items-center justify-between gap-[8px]">
                         <label className="text-[12px] font-[600] text-textItemBlur">
-                          API Anahtarı{' '}
-                          {!cfg.requiresApiKey && '(Opsiyonel)'}
+                          API Anahtarı {!cfg.requiresApiKey && '(Opsiyonel)'}
                         </label>
                         {slot.hasApiKey && !slot.clearApiKey && (
                           <button
@@ -549,7 +567,9 @@ export const AdminAiComponent: FC = () => {
                             })
                           }
                           placeholder={
-                            cfg.baseUrlPlaceholder || cfg.baseUrl || 'https://...'
+                            cfg.baseUrlPlaceholder ||
+                            cfg.baseUrl ||
+                            'https://...'
                           }
                           className="h-[36px] px-[10px] rounded-[8px] bg-newBgColorInner border border-newBorder text-[12.5px] font-mono text-newTextColor outline-none focus:border-[#14B8A6]"
                         />
@@ -557,87 +577,88 @@ export const AdminAiComponent: FC = () => {
                     </div>
                   </div>
 
-                  {modelsOpenId === slot.localId && fetchedModels.length > 0 && (
-                    <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[10px] flex flex-col gap-[8px]">
-                      <div className="flex flex-wrap items-center gap-[8px]">
-                        <input
-                          type="text"
-                          value={modelSearch}
-                          onChange={(e) => setModelSearch(e.target.value)}
-                          placeholder="Model ara..."
-                          className="flex-1 min-w-[180px] h-[32px] px-[10px] rounded-[6px] bg-newBgColor border border-newBorder text-[12px] text-newTextColor outline-none"
-                        />
-                        {hasFree && (
+                  {modelsOpenId === slot.localId &&
+                    fetchedModels.length > 0 && (
+                      <div className="rounded-[10px] border border-newBorder bg-newBgColorInner p-[10px] flex flex-col gap-[8px]">
+                        <div className="flex flex-wrap items-center gap-[8px]">
+                          <input
+                            type="text"
+                            value={modelSearch}
+                            onChange={(e) => setModelSearch(e.target.value)}
+                            placeholder="Model ara..."
+                            className="flex-1 min-w-[180px] h-[32px] px-[10px] rounded-[6px] bg-newBgColor border border-newBorder text-[12px] text-newTextColor outline-none"
+                          />
+                          {hasFree && (
+                            <button
+                              type="button"
+                              onClick={() => setOnlyFree((v) => !v)}
+                              className={clsx(
+                                'px-[8px] py-[4px] rounded-[6px] text-[11px] font-[600] border cursor-pointer',
+                                onlyFree
+                                  ? 'bg-[#0F3D36] border-[#14B8A6]/45 text-[#5EEAD4]'
+                                  : 'border-newBorder text-textItemBlur'
+                              )}
+                            >
+                              Sadece Ücretsiz
+                            </button>
+                          )}
+                          {hasTools && (
+                            <button
+                              type="button"
+                              onClick={() => setOnlyTools((v) => !v)}
+                              className={clsx(
+                                'px-[8px] py-[4px] rounded-[6px] text-[11px] font-[600] border cursor-pointer',
+                                onlyTools
+                                  ? 'bg-[#0F3D36] border-[#14B8A6]/45 text-[#5EEAD4]'
+                                  : 'border-newBorder text-textItemBlur'
+                              )}
+                            >
+                              Tool Destekli
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setOnlyFree((v) => !v)}
-                            className={clsx(
-                              'px-[8px] py-[4px] rounded-[6px] text-[11px] font-[600] border cursor-pointer',
-                              onlyFree
-                                ? 'bg-[#0F3D36] border-[#14B8A6]/45 text-[#5EEAD4]'
-                                : 'border-newBorder text-textItemBlur'
-                            )}
+                            onClick={() => setModelsOpenId(null)}
+                            className="text-[11px] text-textItemBlur hover:text-newTextColor cursor-pointer px-[6px]"
                           >
-                            Sadece Ücretsiz
+                            Kapat
                           </button>
-                        )}
-                        {hasTools && (
-                          <button
-                            type="button"
-                            onClick={() => setOnlyTools((v) => !v)}
-                            className={clsx(
-                              'px-[8px] py-[4px] rounded-[6px] text-[11px] font-[600] border cursor-pointer',
-                              onlyTools
-                                ? 'bg-[#0F3D36] border-[#14B8A6]/45 text-[#5EEAD4]'
-                                : 'border-newBorder text-textItemBlur'
-                            )}
-                          >
-                            Tool Destekli
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setModelsOpenId(null)}
-                          className="text-[11px] text-textItemBlur hover:text-newTextColor cursor-pointer px-[6px]"
-                        >
-                          Kapat
-                        </button>
+                        </div>
+                        <div className="max-h-[190px] overflow-y-auto flex flex-col gap-[4px]">
+                          {visibleModels.slice(0, 80).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                updateSlot(slot.localId, { model: m.id });
+                                setModelsOpenId(null);
+                              }}
+                              className="text-start px-[8px] py-[5px] rounded-[6px] hover:bg-boxHover flex items-center justify-between gap-[8px] text-[12px] cursor-pointer"
+                            >
+                              <span className="font-mono text-newTextColor truncate">
+                                {m.id}
+                              </span>
+                              <span className="text-[11px] text-textItemBlur shrink-0">
+                                {[
+                                  m.isFree ? 'FREE' : null,
+                                  m.supportsTools ? 'tools' : null,
+                                  m.contextLength
+                                    ? `${Math.round(m.contextLength / 1000)}K`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </button>
+                          ))}
+                          {visibleModels.length === 0 && (
+                            <div className="text-[12px] text-textItemBlur py-[8px] text-center">
+                              Filtreye uyan model bulunamadı.
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="max-h-[190px] overflow-y-auto flex flex-col gap-[4px]">
-                        {visibleModels.slice(0, 80).map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => {
-                              updateSlot(slot.localId, { model: m.id });
-                              setModelsOpenId(null);
-                            }}
-                            className="text-start px-[8px] py-[5px] rounded-[6px] hover:bg-boxHover flex items-center justify-between gap-[8px] text-[12px] cursor-pointer"
-                          >
-                            <span className="font-mono text-newTextColor truncate">
-                              {m.id}
-                            </span>
-                            <span className="text-[11px] text-textItemBlur shrink-0">
-                              {[
-                                m.isFree ? 'FREE' : null,
-                                m.supportsTools ? 'tools' : null,
-                                m.contextLength
-                                  ? `${Math.round(m.contextLength / 1000)}K`
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </button>
-                        ))}
-                        {visibleModels.length === 0 && (
-                          <div className="text-[12px] text-textItemBlur py-[8px] text-center">
-                            Filtreye uyan model bulunamadı.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                    )}
 
                   <div className="flex flex-wrap items-center justify-between gap-[10px] pt-[4px]">
                     <button
@@ -677,7 +698,7 @@ export const AdminAiComponent: FC = () => {
               >
                 {BYOK_AI_PROVIDERS.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {p.nameKey ? t(p.nameKey, p.name) : p.name}
                   </option>
                 ))}
               </select>
@@ -696,9 +717,7 @@ export const AdminAiComponent: FC = () => {
               onClick={handleSave}
               className="h-[42px] px-[20px] rounded-[9px] bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E] text-[13.5px] font-[700] cursor-pointer disabled:opacity-50"
             >
-              {saving
-                ? 'Kaydediliyor...'
-                : 'Kaydet (Anında Geçerli)'}
+              {saving ? 'Kaydediliyor...' : 'Kaydet (Anında Geçerli)'}
             </button>
           </div>
         </>

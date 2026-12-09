@@ -56,7 +56,7 @@ export const AgentChat: FC = () => {
   const user = useUser();
   const fetch = useFetch();
 
-  const { data: aiStatus } = useSWR<{
+  const { data: aiStatus, mutate: mutateAiStatus } = useSWR<{
     configured: boolean;
     source: 'byok' | 'server' | 'none';
     fallbackCount?: number;
@@ -90,13 +90,13 @@ export const AgentChat: FC = () => {
             />
             <div className="flex flex-col gap-[6px]">
               <h2 className="text-[22px] font-[600] text-newTextColor">
-                Köpük AI Asistanını Bağlayın (BYOK)
+                {t('agent_byok_title', 'Connect the Köpük AI Assistant (BYOK)')}
               </h2>
               <p className="text-[14px] text-textItemBlur leading-[1.6]">
-                Köpük ekstra komisyon almadan kendi API anahtarınızla çalışır.
-                OpenRouter, Google Gemini, NVIDIA NIM veya Groq gibi ücretsiz
-                kotalı sağlayıcılardan bir anahtar alıp saniyeler içinde aktif
-                edebilirsiniz.
+                {t(
+                  'agent_byok_description',
+                  'Köpük works with your own API key at no extra commission. Get a key from free-tier providers like OpenRouter, Google Gemini, NVIDIA NIM or Groq and activate it in seconds.'
+                )}
               </p>
             </div>
           </div>
@@ -111,26 +111,30 @@ export const AgentChat: FC = () => {
               >
                 <div className="flex items-center justify-between gap-[6px]">
                   <span className="text-[13px] font-[600] text-newTextColor">
-                    {provider.name}
+                    {provider.nameKey
+                      ? t(provider.nameKey, provider.name)
+                      : provider.name}
                   </span>
                   <span className="text-[11px] text-emerald-400">↗</span>
                 </div>
                 <span className="text-[11px] text-textItemBlur">
-                  {provider.badge}
+                  {t(provider.badgeKey, provider.badge)}
                 </span>
               </a>
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-[12px] pt-[6px]">
             <span className="text-[12px] text-textItemBlur">
-              Dilerseniz Ayarlar → Agents / Dev üzerinden Claude / ChatGPT MCP
-              bağlantısını da kullanabilirsiniz.
+              {t(
+                'agent_byok_mcp_hint',
+                'You can also use the Claude / ChatGPT MCP connection from Settings → Agents / Dev.'
+              )}
             </span>
             <Link
               href="/settings?tab=ai_provider"
               className="px-[18px] py-[10px] rounded-[8px] bg-emerald-600 hover:bg-emerald-500 text-white text-[14px] font-[600] whitespace-nowrap"
             >
-              Ayarlar → AI Sağlayıcıyı Bağla
+              {t('agent_byok_connect_button', 'Settings → Connect AI Provider')}
             </Link>
           </div>
         </div>
@@ -145,6 +149,9 @@ export const AgentChat: FC = () => {
       runtimeUrl={backendUrl + '/copilot/agent'}
       useSingleEndpoint={true}
       showDevConsole={false}
+      onError={() => {
+        void mutateAiStatus();
+      }}
       agent="postiz"
       properties={{
         integrations: properties,
@@ -182,8 +189,14 @@ export const AgentChat: FC = () => {
                       : 'text-textItemBlur'
                   }
                 >
-                  Kalan: {aiStatus.quota.remaining} / {aiStatus.quota.limit}{' '}
-                  mesaj
+                  {t(
+                    'agent_quota_remaining',
+                    'Remaining: {{remaining}} / {{limit}} messages',
+                    {
+                      remaining: aiStatus.quota.remaining,
+                      limit: aiStatus.quota.limit,
+                    }
+                  )}
                 </span>
               </div>
               <div className="flex items-center gap-[12px]">
@@ -191,7 +204,10 @@ export const AgentChat: FC = () => {
                   href="/settings?tab=ai_provider"
                   className="text-emerald-400 hover:underline font-[500]"
                 >
-                  Kendi API Anahtarınla Sınırsız Kullan
+                  {t(
+                    'agent_quota_use_own_key',
+                    'Use unlimited with your own API key'
+                  )}
                 </Link>
                 {aiStatus.quota.remaining <=
                   Math.max(3, Math.ceil(aiStatus.quota.limit * 0.2)) && (
@@ -202,10 +218,22 @@ export const AgentChat: FC = () => {
                     }
                     className="px-[10px] py-[3px] rounded-[6px] bg-[#0F3D36] border border-[#14B8A6]/40 text-[#5EEAD4] font-[600] cursor-pointer"
                   >
-                    Paketi Yükselt
+                    {t('agent_quota_upgrade', 'Upgrade plan')}
                   </button>
                 )}
               </div>
+            </div>
+          )}
+        {aiStatus?.source === 'server' &&
+          aiStatus.quota &&
+          !aiStatus.quota.unlimited &&
+          aiStatus.quota.remaining <= 0 && (
+            <div className="px-[16px] py-[10px] border-b border-amber-500/30 bg-amber-500/10 text-[13px] text-amber-200 z-[10]">
+              {t(
+                'ai_provider_error_quota_exceeded',
+                'You have used your monthly Köpük AI message quota ({{limit}}/{{limit}}). Upgrade your plan or connect your own API key in Settings → AI Provider to continue without limits.',
+                { limit: aiStatus.quota.limit }
+              )}
             </div>
           )}
         <div className="relative flex-1 w-full min-h-0">
@@ -214,8 +242,13 @@ export const AgentChat: FC = () => {
               className="w-full h-full"
               labels={{
                 title: t('your_assistant', 'Köpük'),
-                placeholder: t('agent_input_placeholder', 'Ask Köpük anything...'),
-                initial: t('agent_welcome_message', `Hello, I am Köpük, your Postla assistant 🙌🏻.
+                placeholder: t(
+                  'agent_input_placeholder',
+                  'Ask Köpük anything...'
+                ),
+                initial: t(
+                  'agent_welcome_message',
+                  `Hello, I am Köpük, your Postla assistant 🙌🏻.
               
 I can help write, refine, and schedule a post or multiple posts to your connected channels.
 
@@ -224,7 +257,8 @@ You can select the channels you want to use from the left menu.
 You can see your previous conversations from the right menu.
 
 You can also use me as an MCP Server, check Settings >> Agents / Dev
-`),
+`
+                ),
               }}
               UserMessage={Message}
               AssistantMessage={PostlaAssistantMessage}

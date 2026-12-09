@@ -107,6 +107,7 @@ export interface ListByokModelsResponse {
   models: ByokRemoteModel[];
   requiresApiKey?: boolean;
   error?: string;
+  errorKey?: string;
 }
 
 interface StoredByokAiPayload {
@@ -221,9 +222,11 @@ export function orderActiveCandidates(
 
 function isAbortError(err: any): boolean {
   if (!err) return false;
-  if (err.name === 'AbortError' || err.name === 'APIUserAbortError') return true;
+  if (err.name === 'AbortError' || err.name === 'APIUserAbortError')
+    return true;
   if (err.code === 'ABORT_ERR') return true;
-  if (typeof err.message === 'string' && /aborted/i.test(err.message)) return true;
+  if (typeof err.message === 'string' && /aborted/i.test(err.message))
+    return true;
   return false;
 }
 
@@ -311,9 +314,9 @@ export function createFallbackOpenAIClient(
               lastError = err;
               markSlotCooldown(cand.provider, cand.model);
               serverAiLogger.warn(
-                `[ServerAI] chat.completions.create failed on ${cand.provider}/${cand.model}: ${
-                  err?.message || err
-                }`
+                `[ServerAI] chat.completions.create failed on ${
+                  cand.provider
+                }/${cand.model}: ${err?.message || err}`
               );
             }
           }
@@ -336,9 +339,9 @@ export function createFallbackOpenAIClient(
               }
               markSlotCooldown(cand.provider, cand.model);
               serverAiLogger.warn(
-                `[ServerAI] chat.completions.stream failed on ${cand.provider}/${cand.model}: ${
-                  err?.message || err
-                }`
+                `[ServerAI] chat.completions.stream failed on ${
+                  cand.provider
+                }/${cand.model}: ${err?.message || err}`
               );
             });
           }
@@ -371,6 +374,17 @@ export function createFallbackOpenAIClient(
 
 @Injectable()
 export class ByokAiService {
+  private badRequest(
+    message: string,
+    errorKey: string,
+    errorParams?: Record<string, string | number>
+  ) {
+    return new HttpException(
+      { statusCode: 400, message, errorKey, errorParams },
+      400
+    );
+  }
+
   private openRouterCatalogCache: {
     expiresAt: number;
     models: ByokRemoteModel[];
@@ -575,9 +589,8 @@ export class ByokAiService {
       if (!Array.isArray(parsed?.slots)) {
         return null;
       }
-      const validSlots = parsed.slots.filter(
-        (s): s is ServerAiSlotConfig =>
-          Boolean(s?.provider && s.provider in BYOK_AI_PROVIDER_MAP && s.model)
+      const validSlots = parsed.slots.filter((s): s is ServerAiSlotConfig =>
+        Boolean(s?.provider && s.provider in BYOK_AI_PROVIDER_MAP && s.model)
       );
       return {
         enabled: parsed.enabled !== false,
@@ -638,12 +651,11 @@ export class ByokAiService {
           slot,
           resolvedKey,
           keySource: resolvedKey ? 'env' : 'none',
-          baseUrl: (
-            providerConfig.requiresBaseUrl
-              ? slot.baseUrl?.trim() ||
-                this.getEnvBaseUrlForProvider(slot.provider) ||
-                providerConfig.baseUrl
-              : providerConfig.baseUrl
+          baseUrl: (providerConfig.requiresBaseUrl
+            ? slot.baseUrl?.trim() ||
+              this.getEnvBaseUrlForProvider(slot.provider) ||
+              providerConfig.baseUrl
+            : providerConfig.baseUrl
           ).replace(/\/+$/, ''),
         };
       }),
@@ -729,7 +741,9 @@ export class ByokAiService {
           used: limit,
           limit,
           month,
-          message: `Aylık Köpük AI mesaj kotanız doldu (${limit}/${limit}). Paket yükseltebilir veya Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınızı bağlayarak sınırsız devam edebilirsiniz.`,
+          message: `You have used your monthly Köpük AI message quota (${limit}/${limit}). Upgrade your plan or connect your own API key in Settings → AI Provider to continue without limits.`,
+          errorKey: 'ai_provider_error_quota_exceeded',
+          errorParams: { limit },
         },
         429
       );
@@ -789,7 +803,9 @@ export class ByokAiService {
     };
   }
 
-  async getResolvedChain(orgId: string): Promise<ResolvedAiExecutionPlan | null> {
+  async getResolvedChain(
+    orgId: string
+  ): Promise<ResolvedAiExecutionPlan | null> {
     const stored = await this.getStoredConfig(orgId);
     if (stored) {
       const providerConfig = BYOK_AI_PROVIDER_MAP[stored.provider];
@@ -844,19 +860,21 @@ export class ByokAiService {
     return {
       enabled: effective.enabled,
       configured: activeChain.length > 0,
-      slots: effective.slots.map(({ slot, resolvedKey, keySource, baseUrl }) => ({
-        provider: slot.provider,
-        enabled: slot.enabled,
-        model: slot.model,
-        baseUrl,
-        hasApiKey: Boolean(resolvedKey),
-        apiKeyMasked: this.maskApiKey(resolvedKey),
-        keySource,
-        cooldownRemainingSec: getSlotCooldownRemainingSec(
-          slot.provider,
-          slot.model
-        ),
-      })),
+      slots: effective.slots.map(
+        ({ slot, resolvedKey, keySource, baseUrl }) => ({
+          provider: slot.provider,
+          enabled: slot.enabled,
+          model: slot.model,
+          baseUrl,
+          hasApiKey: Boolean(resolvedKey),
+          apiKeyMasked: this.maskApiKey(resolvedKey),
+          keySource,
+          cooldownRemainingSec: getSlotCooldownRemainingSec(
+            slot.provider,
+            slot.model
+          ),
+        })
+      ),
       defaultBaseUrls: {
         ...(defaultCloudflareUrl ? { cloudflare: defaultCloudflareUrl } : {}),
         ...(defaultOllamaUrl ? { ollama: defaultOllamaUrl } : {}),
@@ -868,7 +886,10 @@ export class ByokAiService {
     payload: ServerAiConfig
   ): Promise<PublicServerAiConfig> {
     if (!Array.isArray(payload?.slots)) {
-      throw new HttpException('Geçerli sağlayıcı listesi gönderilmelidir.', 400);
+      throw this.badRequest(
+        'A valid provider list must be sent.',
+        'ai_provider_error_provider_list_required'
+      );
     }
 
     const existing = await this.getStoredServerConfig();
@@ -877,15 +898,19 @@ export class ByokAiService {
     for (const rawSlot of payload.slots) {
       const provider = rawSlot?.provider;
       if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
-        throw new HttpException('Geçersiz AI sağlayıcı.', 400);
+        throw this.badRequest(
+          'Invalid AI provider.',
+          'ai_provider_error_invalid_provider'
+        );
       }
 
       const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
       const model = rawSlot?.model?.trim();
       if (!model || model.length > 160) {
-        throw new HttpException(
-          `${providerConfig.name} için geçerli bir model adı giriniz.`,
-          400
+        throw this.badRequest(
+          `Enter a valid model name for ${providerConfig.name}.`,
+          'ai_provider_error_model_required_for',
+          { name: providerConfig.name }
         );
       }
 
@@ -897,16 +922,18 @@ export class ByokAiService {
           providerConfig.baseUrl
         ).replace(/\/+$/, '');
         if (!rawUrl) {
-          throw new HttpException(
-            `${providerConfig.name} için HTTPS endpoint URL gereklidir.`,
-            400
+          throw this.badRequest(
+            `An HTTPS endpoint URL is required for ${providerConfig.name}.`,
+            'ai_provider_error_endpoint_required_for',
+            { name: providerConfig.name }
           );
         }
         const isSafe = await isSafePublicHttpsUrl(rawUrl);
         if (!isSafe) {
-          throw new HttpException(
-            `${providerConfig.name}: yalnızca internete açık HTTPS URL desteklenir.`,
-            400
+          throw this.badRequest(
+            `${providerConfig.name}: only public HTTPS URLs are supported.`,
+            'ai_provider_error_public_https_only_for',
+            { name: providerConfig.name }
           );
         }
         baseUrl = rawUrl;
@@ -955,10 +982,15 @@ export class ByokAiService {
     latencyMs?: number;
     reply?: string;
     error?: string;
+    errorKey?: string;
   }> {
     const provider = slot?.provider;
     if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
-      return { ok: false, error: 'Geçersiz AI sağlayıcı.' };
+      return {
+        ok: false,
+        error: 'Invalid AI provider.',
+        errorKey: 'ai_provider_error_invalid_provider',
+      };
     }
 
     const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
@@ -976,7 +1008,8 @@ export class ByokAiService {
           ok: false,
           provider,
           model,
-          error: 'Geçerli bir herkese açık HTTPS URL giriniz.',
+          error: 'Enter a valid public HTTPS URL.',
+          errorKey: 'ai_provider_error_valid_public_https_url',
         };
       }
       baseUrl = rawUrl;
@@ -985,12 +1018,20 @@ export class ByokAiService {
     let apiKey = slot?.clearApiKey ? '' : slot?.apiKey?.trim() || '';
     if (!slot?.clearApiKey && !apiKey) {
       const stored = await this.getStoredServerConfig();
-      const prev = stored?.slots.find((s) => s.provider === provider && s.apiKey);
+      const prev = stored?.slots.find(
+        (s) => s.provider === provider && s.apiKey
+      );
       apiKey = prev?.apiKey || this.getEnvKeyForProvider(provider);
     }
 
     if (providerConfig.requiresApiKey && !apiKey) {
-      return { ok: false, provider, model, error: 'API anahtarı gereklidir.' };
+      return {
+        ok: false,
+        provider,
+        model,
+        error: 'API key is required.',
+        errorKey: 'ai_provider_error_api_key_required',
+      };
     }
 
     return this.pingProvider({
@@ -1012,7 +1053,8 @@ export class ByokAiService {
         ok: false,
         provider: 'openrouter',
         models: [],
-        error: 'Geçersiz AI sağlayıcı.',
+        error: 'Invalid AI provider.',
+        errorKey: 'ai_provider_error_invalid_provider',
       };
     }
 
@@ -1033,7 +1075,8 @@ export class ByokAiService {
           ok: false,
           provider,
           models: [],
-          error: 'Modelleri çekmek için önce HTTPS Endpoint URL girin.',
+          error: 'Enter the HTTPS endpoint URL first to fetch models.',
+          errorKey: 'ai_provider_error_endpoint_required_for_models',
         };
       }
       if (!(await isSafePublicHttpsUrl(rawUrl))) {
@@ -1042,7 +1085,8 @@ export class ByokAiService {
           provider,
           models: [],
           error:
-            'Yalnızca internete açık HTTPS URL desteklenir (localhost/özel IP kullanılamaz).',
+            'Only public HTTPS URLs are supported (localhost/private IPs cannot be used).',
+          errorKey: 'ai_provider_error_public_https_only',
         };
       }
       baseUrl = rawUrl;
@@ -1062,27 +1106,36 @@ export class ByokAiService {
   ): Promise<ResolvedByokAiConfig> {
     const provider = body?.provider;
     if (!provider || !(provider in BYOK_AI_PROVIDER_MAP)) {
-      throw new HttpException('Geçersiz AI sağlayıcı.', 400);
+      throw this.badRequest(
+        'Invalid AI provider.',
+        'ai_provider_error_invalid_provider'
+      );
     }
 
     const providerConfig = BYOK_AI_PROVIDER_MAP[provider];
     const model = body?.model?.trim();
     if (!model || model.length > 120) {
-      throw new HttpException('Geçerli bir model adı giriniz.', 400);
+      throw this.badRequest(
+        'Enter a valid model name.',
+        'ai_provider_error_model_required'
+      );
     }
 
     let baseUrl = providerConfig.baseUrl;
     if (providerConfig.requiresBaseUrl) {
       const rawUrl = body?.baseUrl?.trim();
       if (!rawUrl) {
-        throw new HttpException('Sunucu URL adresi gereklidir.', 400);
+        throw this.badRequest(
+          'Server URL is required.',
+          'ai_provider_error_server_url_required'
+        );
       }
       const normalizedUrl = rawUrl.replace(/\/+$/, '');
       const isSafe = await isSafePublicHttpsUrl(normalizedUrl);
       if (!isSafe) {
-        throw new HttpException(
-          'Yalnızca internete açık HTTPS URL desteklenir (localhost/özel IP kullanılamaz).',
-          400
+        throw this.badRequest(
+          'Only public HTTPS URLs are supported (localhost/private IPs cannot be used).',
+          'ai_provider_error_public_https_only'
         );
       }
       baseUrl = normalizedUrl;
@@ -1097,7 +1150,10 @@ export class ByokAiService {
     }
 
     if (providerConfig.requiresApiKey && !apiKey) {
-      throw new HttpException('API anahtarı gereklidir.', 400);
+      throw this.badRequest(
+        'API key is required.',
+        'ai_provider_error_api_key_required'
+      );
     }
 
     return {
@@ -1173,6 +1229,7 @@ export class ByokAiService {
     latencyMs?: number;
     reply?: string;
     error?: string;
+    errorKey?: string;
   }> {
     const startedAt = Date.now();
     try {
@@ -1195,16 +1252,17 @@ export class ByokAiService {
       };
     } catch (err: any) {
       const status = err?.status ? ` (HTTP ${err.status})` : '';
-      const rawMessage =
-        err?.error?.message ||
-        err?.message ||
-        'Bağlantı testi başarısız oldu.';
+      const providerMessage = err?.error?.message || err?.message;
+      const rawMessage = providerMessage || 'Connection test failed.';
       return {
         ok: false,
         provider: creds.provider,
         model: creds.model,
         latencyMs: Date.now() - startedAt,
         error: `${String(rawMessage).slice(0, 240)}${status}`,
+        ...(providerMessage || status
+          ? {}
+          : { errorKey: 'ai_provider_test_failed' }),
       };
     }
   }
@@ -1219,6 +1277,7 @@ export class ByokAiService {
     latencyMs?: number;
     reply?: string;
     error?: string;
+    errorKey?: string;
   }> {
     let creds: ResolvedByokAiConfig | null = null;
     if (body?.provider) {
@@ -1235,7 +1294,8 @@ export class ByokAiService {
     if (!creds) {
       return {
         ok: false,
-        error: 'Yapılandırılmış bir AI sağlayıcısı bulunamadı.',
+        error: 'No configured AI provider found.',
+        errorKey: 'ai_provider_error_no_configured_provider',
       };
     }
 
@@ -1269,7 +1329,9 @@ export class ByokAiService {
       if (provider === 'gemini') {
         id = id.replace(/^models\//, '');
         if (
-          /embedding|imagen|veo|aqa|tts|lyria|robotics|computer-use/i.test(id) ||
+          /embedding|imagen|veo|aqa|tts|lyria|robotics|computer-use/i.test(
+            id
+          ) ||
           !/gemini|gemma/i.test(id)
         ) {
           continue;
@@ -1421,7 +1483,8 @@ export class ByokAiService {
         ok: false,
         provider: 'openrouter',
         models: [],
-        error: 'Geçersiz AI sağlayıcı.',
+        error: 'Invalid AI provider.',
+        errorKey: 'ai_provider_error_invalid_provider',
       };
     }
 
@@ -1438,7 +1501,8 @@ export class ByokAiService {
           ok: false,
           provider,
           models: [],
-          error: 'Modelleri çekmek için önce HTTPS Endpoint URL girin.',
+          error: 'Enter the HTTPS endpoint URL first to fetch models.',
+          errorKey: 'ai_provider_error_endpoint_required_for_models',
         };
       }
       const normalizedUrl = rawUrl.replace(/\/+$/, '');
@@ -1449,14 +1513,20 @@ export class ByokAiService {
           provider,
           models: [],
           error:
-            'Yalnızca internete açık HTTPS URL desteklenir (localhost/özel IP kullanılamaz).',
+            'Only public HTTPS URLs are supported (localhost/private IPs cannot be used).',
+          errorKey: 'ai_provider_error_public_https_only',
         };
       }
       baseUrl = normalizedUrl;
     }
 
     let apiKey = body?.apiKey?.trim() || '';
-    if (!apiKey && existing && existing.provider === provider && existing.apiKey) {
+    if (
+      !apiKey &&
+      existing &&
+      existing.provider === provider &&
+      existing.apiKey
+    ) {
       apiKey = existing.apiKey;
     }
 
@@ -1482,17 +1552,14 @@ export class ByokAiService {
       };
     }
 
-    if (
-      providerConfig.requiresApiKey &&
-      provider !== 'openrouter' &&
-      !apiKey
-    ) {
+    if (providerConfig.requiresApiKey && provider !== 'openrouter' && !apiKey) {
       return {
         ok: false,
         provider,
         models: [],
         requiresApiKey: true,
-        error: 'Canlı model listesini çekmek için API anahtarınızı girin.',
+        error: 'Enter your API key to fetch the live model list.',
+        errorKey: 'ai_provider_error_api_key_required_for_models',
       };
     }
 
@@ -1508,7 +1575,10 @@ export class ByokAiService {
         /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai(\/v1)?$/i.test(
           baseUrl
         )
-          ? `${baseUrl.replace(/\/v1\/?$/, '')}/models/search?task=Text%20Generation&per_page=100`
+          ? `${baseUrl.replace(
+              /\/v1\/?$/,
+              ''
+            )}/models/search?task=Text%20Generation&per_page=100`
           : `${baseUrl}/models`;
 
       const res = await safeFetch(modelsUrl, {
@@ -1541,7 +1611,9 @@ export class ByokAiService {
           ok: false,
           provider,
           models: [],
-          error: `${detail || 'Model listesi alınamadı.'} (HTTP ${res.status})`,
+          error: `${detail || 'Could not load the model list.'} (HTTP ${
+            res.status
+          })`,
         };
       }
 
@@ -1554,7 +1626,10 @@ export class ByokAiService {
         ? json.result
         : [];
       let models = this.normalizeRemoteModels(provider, rawItems);
-      if (models.length === 0 && (provider === 'cloudflare' || provider === 'zai')) {
+      if (
+        models.length === 0 &&
+        (provider === 'cloudflare' || provider === 'zai')
+      ) {
         models = providerConfig.suggestedModels.map((id) => ({ id, name: id }));
       }
 
@@ -1575,7 +1650,13 @@ export class ByokAiService {
         ok: false,
         provider,
         models: [],
-        error: String(err?.message || 'Model listesi alınamadı.').slice(0, 200),
+        error: String(err?.message || 'Could not load the model list.').slice(
+          0,
+          200
+        ),
+        ...(err?.message
+          ? {}
+          : { errorKey: 'ai_provider_models_fetch_failed' }),
       };
     }
   }
