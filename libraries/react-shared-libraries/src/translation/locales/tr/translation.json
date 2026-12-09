@@ -608,8 +608,8 @@
   "billing_no_invoices": "Henüz fatura yok",
   "select_channels": "Kanalları Seç",
   "start_a_new_chat": "Yeni bir sohbet başlat",
-  "your_assistant": "Asistanınız",
-  "agent_welcome_message": "Merhaba, ben sizin Postla asistanınızım 🙌🏻.\n\nBağlı kanallarınız için gönderi metinleri yazabilir, düzenleyebilir ve birden fazla kanala zamanlayabilirim.\n\nKullanmak istediğiniz kanalları sol menüden seçebilirsiniz.\n\nÖnceki konuşmalarınızı sağ menüden görebilirsiniz.\n\nAyrıca beni bir MCP Sunucusu olarak da kullanabilirsiniz, Ayarlar >> Ajanlar / Geliştirici bölümünden kontrol edebilirsiniz.",
+  "your_assistant": "Köpük",
+  "agent_welcome_message": "Merhaba, ben Köpük — Postla asistanınızım 🙌🏻.\n\nBağlı kanallarınız için gönderi metinleri yazabilir, düzenleyebilir ve birden fazla kanala zamanlayabilirim.\n\nKullanmak istediğiniz kanalları sol menüden seçebilirsiniz.\n\nÖnceki konuşmalarınızı sağ menüden görebilirsiniz.\n\nAyrıca beni bir MCP Sunucusu olarak da kullanabilirsiniz, Ayarlar >> Ajanlar / Geliştirici bölümünden kontrol edebilirsiniz.",
   "last_github_trending": "Son Github Trendleri",
   "next_predicted_github_trending": "Sonraki Tahmini Github Trendleri",
   "repository": "Depo",
@@ -1250,7 +1250,7 @@
   "select_or_upload_pictures_max_prefix": "Görsel veya video seç / yükle (dosya başına maks.",
   "billing_max_video_upload": "dosya başına maks. video",
   "billing_media_storage": "medya kütüphanesi depolama",
-  "early_access_trigger_ai_quota": "Aylık daha yüksek yerleşik AI mesaj kotası için paketini yükseltebilir ya da Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınla sınırsız kullanabilirsin.",
+  "early_access_trigger_ai_quota": "Aylık daha yüksek Köpük AI mesaj kotası için paketini yükseltebilir ya da Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınla sınırsız kullanabilirsin.",
   "pricing_feat_free_automations": "Aylık 50 yorum → otomatik DM (Instagram & Facebook)",
   "early_access_trigger_automation_quota": "Aylık daha yüksek yorum → otomatik DM kotası için paketini yükseltebilirsin (1.000 – 30.000/ay).",
   "tour_restart_tooltip": "Hızlı Rehber Turu",
@@ -1263,7 +1263,7 @@
   "tour_calendar_title": "İçerik Takvimi",
   "tour_calendar_desc": "Planladığın ve yayınladığın tüm gönderileri gün, hafta, ay veya liste görünümünde takip et; sürükle-bırak ile saatlerini kolayca değiştir.",
   "tour_sidebar_title": "Çalışma Alanı Menüleri",
-  "tour_sidebar_desc": "Takvim, AI Ajan, Analitik, Medya Kütüphanesi ve Ayarlar arasında buradan hızlıca geçiş yapabilirsin.",
+  "tour_sidebar_desc": "Takvim, Köpük (AI Asistan), Analitik, Medya Kütüphanesi ve Ayarlar arasında buradan hızlıca geçiş yapabilirsin.",
   "tour_topbar_title": "Tema, Dil ve Hızlı Rehber",
   "tour_topbar_desc": "Koyu/açık tema ve dil ayarlarını buradan değiştirebilir, rehber ikonuna tıklayarak bu turu dilediğin zaman yeniden başlatabilirsin.",
   "tour_skip": "Atla",
@@ -1272,5 +1272,6 @@
   "tour_finish": "Başlayalım",
   "tour_close": "Turu kapat",
   "agent_stop_generation": "Durdur",
-  "agent_stop_generation_tooltip": "Üretimi durdur (Esc)"
+  "agent_stop_generation_tooltip": "Üretimi durdur (Esc)",
+  "agent_input_placeholder": "Köpük'e bir mesaj yazın..."
 }

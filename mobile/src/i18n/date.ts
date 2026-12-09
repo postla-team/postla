@@ -1,6 +1,10 @@
 import dayjs from 'dayjs';
 import 'dayjs/locale/tr';
 import 'dayjs/locale/en';
+import 'dayjs/locale/es';
+import 'dayjs/locale/de';
+import 'dayjs/locale/fr';
+import 'dayjs/locale/pt';
 import { Language } from './translations';
 
 function capitalizeFirst(value: string): string {

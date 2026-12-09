@@ -608,8 +608,8 @@
   "billing_no_invoices": "No invoices yet",
   "select_channels": "Select Channels",
   "start_a_new_chat": "Start a new chat",
-  "your_assistant": "Your Assistant",
-  "agent_welcome_message": "Hello, I am your Postla agent 🙌🏻.\n\nI can help write, refine, and schedule a post or multiple posts to your connected channels.\n\nYou can select the channels you want to use from the left menu.\n\nYou can see your previous conversations from the right menu.\n\nYou can also use me as an MCP Server, check Settings >> Agents / Dev",
+  "your_assistant": "Köpük",
+  "agent_welcome_message": "Hello, I am Köpük, your Postla assistant 🙌🏻.\n\nI can help write, refine, and schedule a post or multiple posts to your connected channels.\n\nYou can select the channels you want to use from the left menu.\n\nYou can see your previous conversations from the right menu.\n\nYou can also use me as an MCP Server, check Settings >> Agents / Dev",
   "last_github_trending": "Last Github Trending",
   "next_predicted_github_trending": "Next Predicted GitHub Trending",
   "repository": "Repository",
@@ -1250,7 +1250,7 @@
   "select_or_upload_pictures_max_prefix": "Select or upload media (max per file:",
   "billing_max_video_upload": "max video upload per file",
   "billing_media_storage": "media library storage",
-  "early_access_trigger_ai_quota": "Upgrade your plan for a higher monthly built-in AI quota, or connect your own API key under Settings → AI Provider for unlimited usage.",
+  "early_access_trigger_ai_quota": "Upgrade your plan for a higher monthly Köpük AI quota, or connect your own API key under Settings → AI Provider for unlimited usage.",
   "pricing_feat_free_automations": "50 comment → auto-DM runs per month (Instagram & Facebook)",
   "early_access_trigger_automation_quota": "Upgrade your plan for a higher monthly comment → auto-DM quota (1,000 – 30,000/mo).",
   "tour_restart_tooltip": "Quick Tour",
@@ -1263,7 +1263,7 @@
   "tour_calendar_title": "Content Calendar",
   "tour_calendar_desc": "Track all scheduled and published posts in day, week, month, or list view — and drag & drop to reschedule.",
   "tour_sidebar_title": "Workspace Navigation",
-  "tour_sidebar_desc": "Switch quickly between Calendar, AI Agent, Analytics, Media Library, and Settings from here.",
+  "tour_sidebar_desc": "Switch quickly between Calendar, Köpük (AI Assistant), Analytics, Media Library, and Settings from here.",
   "tour_topbar_title": "Theme, Language & Quick Tour",
   "tour_topbar_desc": "Switch dark/light mode or language here, and click the guide icon anytime to replay this tour.",
   "tour_skip": "Skip",
@@ -1272,5 +1272,6 @@
   "tour_finish": "Got it",
   "tour_close": "Close tour",
   "agent_stop_generation": "Stop",
-  "agent_stop_generation_tooltip": "Stop generation (Esc)"
+  "agent_stop_generation_tooltip": "Stop generation (Esc)",
+  "agent_input_placeholder": "Ask Köpük anything..."
 }

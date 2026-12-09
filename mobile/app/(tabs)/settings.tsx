@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeMode, useTheme } from '@/theme/ThemeContext';
 import { useI18n } from '@/i18n/I18nContext';
-import { Language } from '@/i18n/translations';
+import { LANGUAGE_OPTIONS } from '@/i18n/translations';
 import { useAuth } from '@/context/AuthContext';
 import { postlaApi } from '@/api/client';
 
@@ -207,18 +207,18 @@ export default function SettingsScreen() {
         </Text>
         <View
           style={[
-            styles.segmentGroup,
+            styles.langGrid,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          {(['tr', 'en'] as Language[]).map((lang) => {
-            const active = language === lang;
+          {LANGUAGE_OPTIONS.map((item) => {
+            const active = language === item.code;
             return (
               <Pressable
-                key={lang}
-                onPress={() => setLanguage(lang)}
+                key={item.code}
+                onPress={() => setLanguage(item.code)}
                 style={[
-                  styles.segmentBtn,
+                  styles.langBtn,
                   active && { backgroundColor: colors.primary },
                 ]}
               >
@@ -228,7 +228,7 @@ export default function SettingsScreen() {
                     { color: active ? '#FFFFFF' : colors.textMuted },
                   ]}
                 >
-                  {lang === 'tr' ? 'Türkçe' : 'English'}
+                  {item.label}
                 </Text>
               </Pressable>
             );
@@ -396,6 +396,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   segmentText: { fontSize: 13, fontWeight: '600' },
+  langGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  langBtn: {
+    width: '32%',
+    flexGrow: 1,
+    height: 36,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   serverText: { fontSize: 13 },
   shortcutRow: {
     flexDirection: 'row',

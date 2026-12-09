@@ -729,7 +729,7 @@ export class ByokAiService {
           used: limit,
           limit,
           month,
-          message: `Aylık yerleşik AI mesaj kotanız doldu (${limit}/${limit}). Paket yükseltebilir veya Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınızı bağlayarak sınırsız devam edebilirsiniz.`,
+          message: `Aylık Köpük AI mesaj kotanız doldu (${limit}/${limit}). Paket yükseltebilir veya Ayarlar → AI Sağlayıcı üzerinden kendi API anahtarınızı bağlayarak sınırsız devam edebilirsiniz.`,
         },
         429
       );

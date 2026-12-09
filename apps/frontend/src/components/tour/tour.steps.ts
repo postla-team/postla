@@ -66,7 +66,7 @@ export const PANEL_TOUR_STEPS: TourStep[] = [
     titleFallback: 'Workspace Navigation',
     descriptionKey: 'tour_sidebar_desc',
     descriptionFallback:
-      'Switch quickly between Calendar, AI Agent, Analytics, Media Library, and Settings from here.',
+      'Switch quickly between Calendar, Köpük (AI Assistant), Analytics, Media Library, and Settings from here.',
     padding: 8,
   },
   {

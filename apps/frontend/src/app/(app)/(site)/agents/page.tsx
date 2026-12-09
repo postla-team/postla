@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: 'Postla - Agent',
+  title: 'Postla - Köpük',
   description: '',
 };
 

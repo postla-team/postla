@@ -1,13 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { Language, TranslationKey, translations } from './translations';
+import { Language, SUPPORTED_LANGUAGES, TranslationKey, translations } from './translations';
 
 const LANG_STORAGE_KEY = 'postla_language';
 
 function detectDefaultLanguage(): Language {
   try {
     const locale = Intl.DateTimeFormat().resolvedOptions().locale || '';
-    return locale.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+    const prefix = locale.toLowerCase().split(/[-_]/)[0] as Language;
+    return SUPPORTED_LANGUAGES.includes(prefix) ? prefix : 'en';
   } catch {
     return 'en';
   }
@@ -31,8 +32,8 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     SecureStore.getItemAsync(LANG_STORAGE_KEY)
       .then((saved) => {
-        if (saved === 'tr' || saved === 'en') {
-          setLanguageState(saved);
+        if (saved && SUPPORTED_LANGUAGES.includes(saved as Language)) {
+          setLanguageState(saved as Language);
         }
       })
       .catch(() => {});

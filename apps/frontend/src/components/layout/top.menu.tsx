@@ -44,11 +44,11 @@ export const useMenuItem = () => {
       path: '/launches',
     },
     {
-      name: 'Agent',
+      name: 'Köpük',
       icon: (
         <img
           src="/icons/postla-agent-mascot.png"
-          alt="Postla AI"
+          alt="Köpük"
           width={24}
           height={24}
           className="w-[24px] h-[24px] rounded-[7px] object-cover ring-1 ring-[#14B8A6]/40 shrink-0"

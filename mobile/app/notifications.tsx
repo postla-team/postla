@@ -14,6 +14,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme/ThemeContext';
 import { useI18n } from '@/i18n/I18nContext';
+import { Language } from '@/i18n/translations';
 import { formatFullDate } from '@/i18n/date';
 import { postlaApi } from '@/api/client';
 import { NotificationItem } from '@/api/types';
@@ -28,7 +29,7 @@ interface ParsedNotification {
 function parseNotification(
   rawContent: string,
   link: string | null | undefined,
-  language: 'tr' | 'en'
+  language: Language
 ): ParsedNotification {
   const isError = /error|failed|occurred/i.test(rawContent);
   const urlMatch = rawContent.match(/https?:\/\/[^\s]+/);

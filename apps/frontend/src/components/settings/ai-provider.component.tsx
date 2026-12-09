@@ -397,7 +397,7 @@ export const AiProviderComponent = () => {
             <div className="flex items-center gap-[8px]">
               <span className="w-[8px] h-[8px] rounded-full bg-[#14B8A6]" />
               <span className="text-[14px] font-[700] text-[#5EEAD4]">
-                Postla Yerleşik AI Aktif
+                Köpük (Postla AI) Aktif
               </span>
               {(data.fallbackCount || 0) > 1 && (
                 <span className="px-[8px] py-[2px] rounded-full bg-boxHover border border-newBorder text-[11px] font-[600] text-newTextColor/85">
@@ -426,7 +426,7 @@ export const AiProviderComponent = () => {
             </div>
           )}
           <div className="text-[12.5px] text-newTextColor/80">
-            Şu anda ek bir kurulum yapmadan Postla&apos;nın yerleşik AI asistanını
+            Şu anda ek bir kurulum yapmadan Postla&apos;nın AI asistanı Köpük&apos;ü
             kullanıyorsunuz. Sınırsız kullanım ve özel model seçimi için
             aşağıdan kendi API anahtarınızı (BYOK) bağlayabilirsiniz.
           </div>

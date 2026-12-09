@@ -83,17 +83,17 @@ export const AgentChat: FC = () => {
           <div className="flex items-start gap-[14px]">
             <img
               src="/icons/postla-agent-mascot.png"
-              alt="Postla AI"
+              alt="Köpük"
               width={52}
               height={52}
               className="w-[52px] h-[52px] rounded-[14px] object-cover ring-1 ring-[#14B8A6]/45 shrink-0"
             />
             <div className="flex flex-col gap-[6px]">
               <h2 className="text-[22px] font-[600] text-newTextColor">
-                Site İçi AI Asistanını Bağlayın (BYOK)
+                Köpük AI Asistanını Bağlayın (BYOK)
               </h2>
               <p className="text-[14px] text-textItemBlur leading-[1.6]">
-                Postla ekstra komisyon almadan kendi API anahtarınızla çalışır.
+                Köpük ekstra komisyon almadan kendi API anahtarınızla çalışır.
                 OpenRouter, Google Gemini, NVIDIA NIM veya Groq gibi ücretsiz
                 kotalı sağlayıcılardan bir anahtar alıp saniyeler içinde aktif
                 edebilirsiniz.
@@ -168,12 +168,12 @@ export const AgentChat: FC = () => {
               <div className="flex items-center gap-[8px] text-newTextColor/85">
                 <img
                   src="/icons/postla-agent-mascot.png"
-                  alt="Postla AI"
+                  alt="Köpük"
                   width={22}
                   height={22}
                   className="w-[22px] h-[22px] rounded-[6px] object-cover ring-1 ring-[#14B8A6]/45 shrink-0"
                 />
-                <span className="font-[600]">Postla Yerleşik AI</span>
+                <span className="font-[600]">Köpük</span>
                 <span className="text-textItemBlur">·</span>
                 <span
                   className={
@@ -213,8 +213,9 @@ export const AgentChat: FC = () => {
             <CopilotChat
               className="w-full h-full"
               labels={{
-                title: t('your_assistant', 'Your Assistant'),
-                initial: t('agent_welcome_message', `Hello, I am your Postla agent 🙌🏻.
+                title: t('your_assistant', 'Köpük'),
+                placeholder: t('agent_input_placeholder', 'Ask Köpük anything...'),
+                initial: t('agent_welcome_message', `Hello, I am Köpük, your Postla assistant 🙌🏻.
               
 I can help write, refine, and schedule a post or multiple posts to your connected channels.
 
@@ -252,7 +253,7 @@ const PostlaAssistantMessage: FC<AssistantMessageProps> = (props) => {
     <div className="flex items-start gap-[10px] w-full">
       <img
         src="/icons/postla-agent-mascot.png"
-        alt="Postla AI"
+        alt="Köpük"
         width={30}
         height={30}
         className="w-[30px] h-[30px] rounded-[9px] object-cover ring-1 ring-[#14B8A6]/40 shrink-0 mt-[2px]"

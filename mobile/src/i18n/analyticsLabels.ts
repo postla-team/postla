@@ -1,3 +1,5 @@
+import { Language } from './translations';
+
 const ANALYTICS_LABEL_TR: Record<string, string> = {
   // YouTube
   'estimated minutes watched': 'Tahmini İzlenme (dk)',
@@ -125,7 +127,7 @@ const ANALYTICS_LABEL_TR: Record<string, string> = {
 
 export function localizeAnalyticsLabel(
   rawLabel: string,
-  language: 'tr' | 'en'
+  language: Language
 ): string {
   const trimmed = (rawLabel || '').trim();
   if (!trimmed) return '';

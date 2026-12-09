@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AnalyticsMetric } from '../api/types';
 import { formatDayDate } from '../i18n/date';
 import { localizeAnalyticsLabel } from '../i18n/analyticsLabels';
+import { Language } from '../i18n/translations';
 import { ThemePalette } from '../theme/tokens';
 
 export function isSeriesMetric(metric: AnalyticsMetric): boolean {
@@ -82,7 +83,7 @@ export function computeMetricDelta(metric: AnalyticsMetric): number | null {
 interface AnalyticsTrendChartProps {
   metric: AnalyticsMetric;
   colors: ThemePalette;
-  language: 'tr' | 'en';
+  language: Language;
   tapHint: string;
   dailyAvgLabel: string;
 }
