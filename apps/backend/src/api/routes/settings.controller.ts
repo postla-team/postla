@@ -18,6 +18,7 @@ import { AdminAddTeamMemberDto } from '@gitroom/nestjs-libraries/dtos/settings/a
 import { UpdateTeamMemberRoleDto } from '@gitroom/nestjs-libraries/dtos/settings/update.team.member.role.dto';
 import { OrganizationNameDto } from '@gitroom/nestjs-libraries/dtos/settings/organization-name.dto';
 import { ShortlinkPreferenceDto } from '@gitroom/nestjs-libraries/dtos/settings/shortlink-preference.dto';
+import { SpecialDaysDto } from '@gitroom/nestjs-libraries/dtos/settings/special-days.dto';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import {
@@ -116,6 +117,23 @@ export class SettingsController {
     return this._organizationService.updateShortlinkPreference(
       org.id,
       body.shortlink
+    );
+  }
+
+  @Get('/special-days')
+  async getSpecialDayCountries(@GetOrgFromRequest() org: Organization) {
+    return this._organizationService.getSpecialDayCountries(org.id);
+  }
+
+  @Post('/special-days')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async updateSpecialDayCountries(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: SpecialDaysDto
+  ) {
+    return this._organizationService.updateSpecialDayCountries(
+      org.id,
+      body.specialDayCountries
     );
   }
 
