@@ -839,6 +839,100 @@ export const Calendar = () => {
     </>
   );
 };
+export const useAddPostModal = (
+  getDate: dayjs.Dayjs,
+  randomHour?: boolean
+) => {
+  const t = useT();
+  const user = useUser();
+  const modal = useModals();
+  const { integrations, sets, signature, reloadCalendarView } = useCalendar();
+  const maxScheduleDays = user?.tier?.max_schedule_days;
+
+  return useCallback(async () => {
+    if (
+      maxScheduleDays &&
+      getDate
+        .startOf('day')
+        .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
+    ) {
+      openEarlyAccessModal({ trigger_source: 'post_limit' });
+      return;
+    }
+
+    const set: any = !sets.length
+      ? undefined
+      : await new Promise((resolve) => {
+          modal.openModal({
+            title: t('select_set', 'Select a Set'),
+            closeOnClickOutside: true,
+            askClose: false,
+            closeOnEscape: true,
+            withCloseButton: true,
+            onClose: () => resolve('exit'),
+            children: (
+              <SetSelectionModal
+                sets={sets}
+                onSelect={(selectedSet) => {
+                  resolve(selectedSet);
+                  modal.closeAll();
+                }}
+                onContinueWithoutSet={() => {
+                  resolve(undefined);
+                  modal.closeAll();
+                }}
+              />
+            ),
+          });
+        });
+
+    if (set === 'exit') return;
+
+    modal.openModal({
+      id: 'add-edit-modal',
+      closeOnClickOutside: false,
+      removeLayout: true,
+      closeOnEscape: false,
+      withCloseButton: false,
+      askClose: true,
+      fullScreen: true,
+      classNames: {
+        modal: 'w-[100%] max-w-[1400px] text-textColor',
+      },
+      children: (
+        <AddEditModal
+          allIntegrations={integrations.map((p) => ({
+            ...p,
+          }))}
+          integrations={integrations.slice(0).map((p) => ({
+            ...p,
+          }))}
+          mutate={reloadCalendarView}
+          {...(signature?.id && !set
+            ? {
+                onlyValues: [
+                  {
+                    content: '\n' + signature.content,
+                  },
+                ],
+              }
+            : {})}
+          date={
+            randomHour
+              ? getDate.hour(Math.floor(Math.random() * 24))
+              : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
+                newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
+              ? newDayjs().add(10, 'minute')
+              : getDate
+          }
+          {...(set?.content ? { set: JSON.parse(set.content) } : {})}
+          reopenModal={() => ({})}
+        />
+      ),
+      size: '80%',
+    });
+  }, [integrations, getDate, sets, signature, maxScheduleDays, randomHour]);
+};
 export const CalendarColumn: FC<{
   getDate: dayjs.Dayjs;
   randomHour?: boolean;
@@ -856,8 +950,6 @@ export const CalendarColumn: FC<{
     changeDate,
     display,
     reloadCalendarView,
-    sets,
-    signature,
     loading,
     currentHour,
   } = useCalendar();
@@ -1026,89 +1118,7 @@ export const CalendarColumn: FC<{
     }),
   }), [posts, isBeforeNow, maxScheduleDays]);
 
-  const addModal = useCallback(async () => {
-    if (
-      maxScheduleDays &&
-      getDate
-        .startOf('day')
-        .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
-    ) {
-      openEarlyAccessModal({ trigger_source: 'post_limit' });
-      return;
-    }
-
-    const set: any = !sets.length
-      ? undefined
-      : await new Promise((resolve) => {
-          modal.openModal({
-            title: t('select_set', 'Select a Set'),
-            closeOnClickOutside: true,
-            askClose: false,
-            closeOnEscape: true,
-            withCloseButton: true,
-            onClose: () => resolve('exit'),
-            children: (
-              <SetSelectionModal
-                sets={sets}
-                onSelect={(selectedSet) => {
-                  resolve(selectedSet);
-                  modal.closeAll();
-                }}
-                onContinueWithoutSet={() => {
-                  resolve(undefined);
-                  modal.closeAll();
-                }}
-              />
-            ),
-          });
-        });
-
-    if (set === 'exit') return;
-
-    modal.openModal({
-      id: 'add-edit-modal',
-      closeOnClickOutside: false,
-      removeLayout: true,
-      closeOnEscape: false,
-      withCloseButton: false,
-      askClose: true,
-      fullScreen: true,
-      classNames: {
-        modal: 'w-[100%] max-w-[1400px] text-textColor',
-      },
-      children: (
-        <AddEditModal
-          allIntegrations={integrations.map((p) => ({
-            ...p,
-          }))}
-          integrations={integrations.slice(0).map((p) => ({
-            ...p,
-          }))}
-          mutate={reloadCalendarView}
-          {...(signature?.id && !set
-            ? {
-                onlyValues: [
-                  {
-                    content: '\n' + signature.content,
-                  },
-                ],
-              }
-            : {})}
-          date={
-            randomHour
-              ? getDate.hour(Math.floor(Math.random() * 24))
-              : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
-                newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
-              ? newDayjs().add(10, 'minute')
-              : getDate
-          }
-          {...(set?.content ? { set: JSON.parse(set.content) } : {})}
-          reopenModal={() => ({})}
-        />
-      ),
-      size: '80%',
-    });
-  }, [integrations, getDate, sets, signature, maxScheduleDays]);
+  const addModal = useAddPostModal(getDate, randomHour);
 
   const addProvider = useAddProvider(undefined, false, integrations.length);
   return (
