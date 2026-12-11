@@ -12,6 +12,7 @@ import {
   useCalendar,
 } from '@gitroom/frontend/components/launches/calendar.context';
 import { Filters } from '@gitroom/frontend/components/launches/filters';
+import { SpecialDayBanner } from '@gitroom/frontend/components/launches/special.day.banner';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import clsx from 'clsx';
@@ -1077,6 +1078,7 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
+          <SpecialDayBanner />
           <Filters />
           <div className="flex-1 flex">
             <Calendar />

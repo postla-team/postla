@@ -1387,5 +1387,10 @@
   "special_day_country_tr": "Türkiye",
   "special_day_country_us": "ABD",
   "special_day_country_none": "Kapalı",
-  "special_days_update_failed": "Ayar güncellenemedi"
+  "special_days_update_failed": "Ayar güncellenemedi",
+  "special_day_today": "{{name}}: bugün",
+  "special_day_tomorrow": "{{name}}: yarın",
+  "special_day_days_left": "{{name}}: {{days}} gün kaldı",
+  "special_day_prepare_post": "Post hazırla",
+  "special_day_dismiss": "Kapat"
 }

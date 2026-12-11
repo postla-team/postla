@@ -1387,5 +1387,10 @@
   "special_day_country_tr": "Türkiye",
   "special_day_country_us": "United States",
   "special_day_country_none": "Off",
-  "special_days_update_failed": "Could not update the setting"
+  "special_days_update_failed": "Could not update the setting",
+  "special_day_today": "{{name}}: today",
+  "special_day_tomorrow": "{{name}}: tomorrow",
+  "special_day_days_left": "{{name}}: {{days}} days left",
+  "special_day_prepare_post": "Prepare a post",
+  "special_day_dismiss": "Dismiss"
 }
