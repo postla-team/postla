@@ -58,9 +58,13 @@ Katmanlar: Activity → `CustomSpecialDayService` → `CustomSpecialDayRepositor
   `AutomationService.resubscribePage`), alınamazsa organizasyon atlanır: activity yeniden
   denense ya da worker yeniden başlasa da aynı gün ikinci mail gitmez. Sonra bayrağı açık her
   üyeye `EmailService.sendEmail(email, subject, html, 'bottom')`.
-- Hazır gün adları İngilizce: `special.days.ts`'e `specialDayEmailNames: Record<string, string>`
-  eklenir (anahtar → ad). Veri testi her `specialDays` anahtarının adı olduğunu doğrular, yeni gün
-  eklenip ad unutulursa test kırılır. Çeviri JSON'u backend'e bağlanmaz.
+- Saf mantık (hangi günler bugün, mail konusu ve gövdesi) `special.days.ts`'e girer, v1 ve özel
+  gün yardımcılarının zaten durduğu yer; yeni dosya ve test ayarı gerekmez. `specialDayEmailNames:
+  Record<string, string>` hazır gün adlarını İngilizce tutar. Veri testi her adın `en` locale
+  dosyasındaki `special_day_<anahtar>` ile eşit olduğunu doğrular, yeni gün eklenip ad
+  unutulursa ya da çeviri değişirse test kırılır. Çeviri JSON'u backend'e bağlanmaz.
+- Repository sorgusu organizasyon tablosundan okur, bu yüzden `CustomSpecialDayRepository`'ye
+  ikinci bir `PrismaRepository<'organization'>` enjekte edilir (diğer repository'lerdeki kalıp).
 
 ## Mail içeriği
 - Konu: `Today: <ad>` (birden fazlaysa adlar virgülle). Gövde: `<p>Today is <b>ad</b>. A good day
@@ -74,18 +78,21 @@ Katmanlar: Activity → `CustomSpecialDayService` → `CustomSpecialDayRepositor
   **isteğe bağlı**, çünkü eski istemciler (mobil) üç alanlı gövde gönderiyor, zorunlu olsa 400
   alırlardı. `UsersRepository.getEmailNotifications` select'ine ve `updateEmailNotifications`
   `data`'sına eklenir (`undefined` Prisma'da yok sayılır, mevcut değer korunur).
-- `email-notifications.component.tsx`: streak ile aynı kalıpta dördüncü anahtar; `en` ve `tr`
-  çeviri anahtarları. Arayüz tarafı `EmailNotifications` tipine alan eklenir.
+- `email-notifications.component.tsx`: streak ile aynı kalıpta dördüncü anahtar, etiketler
+  kardeşleri gibi `t('anahtar', 'İngilizce varsayılan')`; success, failure ve streak etiketleri
+  locale dosyalarında yok, yeni anahtar da girmez (kartta karışık dil olmasın). `EmailNotifications`
+  tipine alan eklenir.
 - Alan eklemeden önce `getEmailNotifications` ve DTO tüketicileri (frontend, mobil tipler)
   taranır, hiçbirini bozmadığı doğrulanır.
 
 ## Test
-- Vitest (`special.days.test.ts`): her hazır günün e-posta adı var.
-- Vitest (`custom.special.day.service.test.ts`, repository ve `EmailService` sahte, `ioRedis`
-  `vi.mock`): bugüne denk gelen özel gün mail üretir; tekrarlı gün bu yıl için eşleşir;
-  `NONE` ve kayıtsız ülke hazır gün üretmez; bayrağı kapalı üye atlanır; aynı gün iki gün tek
-  mail; Redis anahtarı varsa gönderim yok; ad HTML'de kaçırılmış, konuda satır sonu yok;
-  sayfa doluysa son id döner.
+- Vitest (`special.days.test.ts`): her hazır gün adı `en` locale ile eşit; `getSpecialDayNamesOn`
+  özel ve hazır günleri listeler, tekrarlı günü sonraki yılda eşler, `NONE` ve kayıtsız ülkede
+  hazır gün vermez, aynı adı bir kez yazar; `buildSpecialDayEmail` tek ve çok günü, HTML
+  kaçırmayı ve konudaki satır sonu temizliğini doğrular.
+- Vitest (`email.notifications.dto.test.ts`): yeni alan isteğe bağlı, üç alanlı eski gövde geçer.
+- Servis (bayrak, Redis anahtarı, sayfa imleci) vitest'e girmez: `@gitroom/*` takma adları için
+  vitest ayarı yok, ayar eklemek kapsam dışı. Yerel betikle doğrulanır (aşağıda).
 - Yerel: Temporal ile orchestrator `RUN_CRON` ile açılır, workflow'un çalıştığı ve 08:00 UTC'ye
   uyuduğu Temporal'de görülür. Sorgu ve servis, yerel DB'ye karşı bir kerelik betikle çalıştırılır
   (bugüne özel gün eklenmiş organizasyon, sahte `EmailService` gönderilenleri yazdırır). Gerçek
