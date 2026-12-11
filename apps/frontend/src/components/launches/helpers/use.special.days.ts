@@ -11,14 +11,16 @@ import {
 } from '@gitroom/nestjs-libraries/special-days/special.days';
 
 // nothing is shown until the organization's setting is loaded, so the calendar
-// never flashes a country that was only a guess from the language
+// never flashes a country that was only a guess from the language; an error
+// response (useFetch does not throw on non-2xx) has no saved list, so it also
+// yields nothing instead of falling back to the language guess
 export const useSpecialDays = () => {
   const { data } = useSpecialDayCountries();
   const language = i18next.resolvedLanguage;
 
   const days = useMemo(
     () =>
-      data
+      Array.isArray(data?.specialDayCountries)
         ? getSpecialDaysForCountries(
             resolveSpecialDayCountries(data.specialDayCountries, language)
           )
