@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import i18next from 'i18next';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Select } from '@gitroom/react/form/select';
+import CustomSpecialDaysComponent from '@gitroom/frontend/components/settings/custom-special-days.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
@@ -110,6 +111,7 @@ const SpecialDaysCountryComponent = () => {
           </Select>
         </div>
       </div>
+      <CustomSpecialDaysComponent />
     </div>
   );
 };

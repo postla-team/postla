@@ -1392,5 +1392,16 @@
   "special_day_tomorrow": "{{name}}: tomorrow",
   "special_day_days_left": "{{name}}: {{days}} days left",
   "special_day_prepare_post": "Prepare a post",
-  "special_day_dismiss": "Dismiss"
+  "special_day_dismiss": "Dismiss",
+  "special_days_custom_title": "Your own days",
+  "special_days_custom_description": "Add days that are only yours, like a campaign start or an anniversary. They are marked on the calendar and trigger the same reminder.",
+  "special_days_custom_empty": "No days added yet.",
+  "special_days_custom_add": "Add a day",
+  "special_days_custom_add_title": "Add a special day",
+  "special_days_custom_name": "Name",
+  "special_days_custom_date": "Date",
+  "special_days_custom_repeat": "Repeat every year",
+  "special_days_custom_every_year": "Every year",
+  "special_days_custom_add_failed": "Could not add the special day",
+  "special_days_custom_delete_failed": "Could not delete the special day"
 }
