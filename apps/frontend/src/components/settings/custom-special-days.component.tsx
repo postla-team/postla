@@ -104,7 +104,13 @@ const AddCustomSpecialDay: FC<{ reload: () => void }> = ({ reload }) => {
           label={t('special_days_custom_repeat', 'Repeat every year')}
           {...form.register('repeatYearly')}
         />
-        <Button type="submit">{t('add', 'Add')}</Button>
+        <Button
+          type="submit"
+          loading={form.formState.isSubmitting}
+          disabled={form.formState.isSubmitting}
+        >
+          {t('add', 'Add')}
+        </Button>
       </form>
     </FormProvider>
   );
@@ -115,7 +121,7 @@ const CustomSpecialDaysComponent: FC = () => {
   const fetch = useFetch();
   const toaster = useToaster();
   const modal = useModals();
-  const { data, mutate } = useCustomSpecialDays();
+  const { data, mutate, isLoading } = useCustomSpecialDays();
   // an error response is not a list, show nothing instead of breaking the card
   const days = Array.isArray(data) ? data : [];
 
@@ -173,7 +179,12 @@ const CustomSpecialDaysComponent: FC = () => {
           )}
         </div>
       </div>
-      {days.length === 0 && (
+      {isLoading && (
+        <div className="animate-pulse text-[12px] text-textItemBlur">
+          {t('loading', 'Loading...')}
+        </div>
+      )}
+      {!isLoading && days.length === 0 && (
         <div className="text-[12px] text-textItemBlur">
           {t('special_days_custom_empty', 'No days added yet.')}
         </div>
