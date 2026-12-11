@@ -1380,5 +1380,11 @@
   "special_day_teachers_day": "Öğretmenler Günü",
   "special_day_thanksgiving": "Şükran Günü",
   "special_day_black_friday": "Kara Cuma",
-  "special_day_cyber_monday": "Siber Pazartesi"
+  "special_day_cyber_monday": "Siber Pazartesi",
+  "special_days_settings": "Özel Günler",
+  "special_days_country": "Ülke",
+  "special_days_country_description": "Bu ülkenin özel günleri takvimde işaretlenir, bir gün yaklaşınca hatırlatma görürsünüz.",
+  "special_day_country_tr": "Türkiye",
+  "special_day_country_us": "ABD",
+  "special_day_country_none": "Kapalı"
 }

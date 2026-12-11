@@ -1380,5 +1380,11 @@
   "special_day_teachers_day": "Teachers' Day",
   "special_day_thanksgiving": "Thanksgiving",
   "special_day_black_friday": "Black Friday",
-  "special_day_cyber_monday": "Cyber Monday"
+  "special_day_cyber_monday": "Cyber Monday",
+  "special_days_settings": "Special Days",
+  "special_days_country": "Country",
+  "special_days_country_description": "Special days of this country are marked on the calendar, and you get a reminder when one is close.",
+  "special_day_country_tr": "Türkiye",
+  "special_day_country_us": "United States",
+  "special_day_country_none": "Off"
 }
