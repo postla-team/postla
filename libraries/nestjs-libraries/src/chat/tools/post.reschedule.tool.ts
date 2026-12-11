@@ -46,7 +46,7 @@ If the reschedule fails, the result contains output.errors describing why.
         date: z
           .string()
           .describe(
-            'The new publish date and time in ISO 8601 UTC format (e.g. 2026-12-06T18:00:00.000Z)'
+            "The new publish date and time in ISO 8601 UTC format (e.g. 2026-12-06T18:00:00.000Z). Times the user states are in the user's own timezone, convert them to UTC (ask the user for their timezone if you don't know it)"
           ),
       }),
       outputSchema: z.object({

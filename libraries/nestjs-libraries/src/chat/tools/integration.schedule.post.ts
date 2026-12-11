@@ -107,7 +107,11 @@ If validation fails, the result contains output.errors describing what to fix; t
                 .describe(
                   "If the integration is X, return if it's premium or not"
                 ),
-              date: z.string().describe('The date of the post in UTC time'),
+              date: z
+                .string()
+                .describe(
+                  "The date of the post in UTC time. Times the user states are in the user's own timezone, convert them to UTC (ask the user for their timezone if you don't know it)"
+                ),
               shortLink: z
                 .boolean()
                 .describe(

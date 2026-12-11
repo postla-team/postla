@@ -27,13 +27,19 @@ import {
   orderActiveCandidates,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { isTimeZone } from 'class-validator';
 
 export type ChannelsContext = {
   integrations: string;
   organization: string;
   ui: string;
   aiConfig?: string;
+  timezone?: string;
 };
+
+// the IANA timezone the client sent, empty when missing or invalid
+const safeTimezone = (timezone: unknown) =>
+  typeof timezone === 'string' && isTimeZone(timezone) ? timezone : '';
 
 // the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
 const copilotCors = () => ({
@@ -170,6 +176,10 @@ export class CopilotController {
     requestContext.set('organization', JSON.stringify(organization));
     requestContext.set('ui', 'true');
     requestContext.set('aiConfig', JSON.stringify(plan.chain));
+    requestContext.set(
+      'timezone',
+      safeTimezone(req?.body?.body?.forwardedProps?.timezone)
+    );
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,
@@ -214,7 +224,7 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    const { message, threadId, integrations } = req.body || {};
+    const { message, threadId, integrations, timezone } = req.body || {};
 
     if (typeof message !== 'string' || message.trim().length === 0) {
       res.status(400).json({
@@ -257,6 +267,7 @@ export class CopilotController {
       requestContext.set('organization', JSON.stringify(organization));
       requestContext.set('ui', '');
       requestContext.set('aiConfig', JSON.stringify(plan.chain));
+      requestContext.set('timezone', safeTimezone(timezone));
 
       const activeThreadId =
         typeof threadId === 'string' && threadId.trim()
@@ -312,7 +323,7 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    const { message, threadId, integrations } = req.body || {};
+    const { message, threadId, integrations, timezone } = req.body || {};
 
     if (typeof message !== 'string' || message.trim().length === 0) {
       res.status(400).json({
@@ -354,6 +365,7 @@ export class CopilotController {
     requestContext.set('organization', JSON.stringify(organization));
     requestContext.set('ui', '');
     requestContext.set('aiConfig', JSON.stringify(plan.chain));
+    requestContext.set('timezone', safeTimezone(timezone));
 
     const activeThreadId =
       typeof threadId === 'string' && threadId.trim()

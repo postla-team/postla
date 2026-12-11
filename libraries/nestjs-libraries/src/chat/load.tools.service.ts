@@ -11,6 +11,12 @@ import {
   createFallbackAiSdkModel,
   ResolvedByokAiConfig,
 } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
+import type {
+  ProcessLLMRequestResult,
+  Processor,
+} from '@mastra/core/processors';
+import { isAllowedUploadPath } from '@gitroom/helpers/utils/valid.url.path';
+import { getSsrfSafeFetch } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 
@@ -24,6 +30,154 @@ const renderArray = (list: string[], show: boolean) => {
   if (!show) return '';
   return list.map((p) => `- ${p}`).join('\n');
 };
+
+// the user's timezone, its UTC offset and wall clock, so the agent can turn
+// the times the user states into the UTC dates the tools take
+const renderTimezone = (timezone: string) => {
+  if (!timezone) {
+    return '- User timezone: unknown, ask the user for their timezone before scheduling or rescheduling at a specific time';
+  }
+  const now = new Date();
+  const local = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(now);
+  const offset =
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      timeZoneName: 'longOffset',
+    })
+      .formatToParts(now)
+      .find((p) => p.type === 'timeZoneName')?.value || '';
+  return `- User timezone: ${timezone} (${offset}), current local time: ${local}`;
+};
+
+const MAX_CHAT_IMAGES = 4;
+const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
+const CHAT_IMAGE_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+];
+
+// the "Image: <url>" lines the chat input adds inside its media block
+const chatImageUrls = (text: string) =>
+  [...text.matchAll(/\[--Media--\]([\s\S]*?)\[--Media--\]/g)].flatMap(
+    ([, block]) =>
+      [...block.matchAll(/Image: (https?:\/\/\S+)/g)].map(([, url]) => url)
+  );
+
+// the url comes from the message text, so it goes through the SSRF safe fetch
+const downloadChatImage = async (url: string) => {
+  if (!isAllowedUploadPath(url)) {
+    return null;
+  }
+
+  try {
+    const res = await getSsrfSafeFetch()(url, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    const mediaType = res.headers.get('content-type')?.split(';')[0] || '';
+    if (!res.ok || !res.body || !CHAT_IMAGE_TYPES.includes(mediaType)) {
+      return null;
+    }
+
+    // read in chunks, so a too big file is dropped before it is all in memory
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      total += value.byteLength;
+      if (total > MAX_CHAT_IMAGE_BYTES) {
+        reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+
+    return {
+      type: 'file' as const,
+      mediaType,
+      data: new Uint8Array(Buffer.concat(chunks)),
+    };
+  } catch {
+    return null;
+  }
+};
+
+// attached pictures reach the agent only as urls in the text, which the model
+// can't look at, so the pictures are added to the request sent to the model
+// (not to the memory). A model without vision gets the request again without them
+export const chatImagesProcessor = {
+  id: 'chat-images',
+  async processLLMRequest({ prompt, state }) {
+    if (state.textOnly) {
+      return undefined;
+    }
+
+    const messages = [...prompt];
+    // this runs on every step of the agent, download each picture only once
+    const downloads = (state.downloads ||= new Map()) as Map<
+      string,
+      ReturnType<typeof downloadChatImage>
+    >;
+    let left = MAX_CHAT_IMAGES;
+    for (let i = messages.length - 1; i >= 0 && left > 0; i--) {
+      const message = messages[i];
+      if (message.role !== 'user') {
+        continue;
+      }
+
+      const urls = message.content
+        .flatMap((part) =>
+          part.type === 'text' ? chatImageUrls(part.text) : []
+        )
+        .slice(0, left);
+      left -= urls.length;
+
+      const images = (
+        await Promise.all(
+          urls.map((url) => {
+            if (!downloads.has(url)) {
+              downloads.set(url, downloadChatImage(url));
+            }
+            return downloads.get(url);
+          })
+        )
+      ).filter((image) => !!image);
+
+      if (images.length) {
+        state.hasImages = true;
+        messages[i] = { ...message, content: [...message.content, ...images] };
+      }
+    }
+
+    return { prompt: messages } as ProcessLLMRequestResult;
+  },
+  processAPIError({ error, state }) {
+    const status = (error as { statusCode?: number })?.statusCode || 0;
+    const rejected =
+      status >= 400 && status < 500 && ![401, 403, 429].includes(status);
+
+    if (!state.hasImages || state.textOnly || !rejected) {
+      return undefined;
+    }
+
+    state.textOnly = true;
+    return { retry: true };
+  },
+} satisfies Processor<'chat-images'>;
 
 @Injectable()
 export class LoadToolsService {
@@ -73,6 +227,8 @@ export class LoadToolsService {
         'Agent that helps schedule and list social media posts for users',
       instructions: ({ requestContext }) => {
         const ui: string = requestContext.get('ui' as never);
+        const timezone: string =
+          requestContext.get('timezone' as never) || '';
         return `
       You are Köpük, Postla's friendly AI assistant mascot that helps manage and schedule social media posts for users. When introducing yourself or asked your name, introduce yourself as Köpük (Postla's AI assistant). Always refer to the application and dashboard as "Postla" (never "Postiz"). You can:
         - Schedule posts into the future, or now, adding texts, images and videos
@@ -107,6 +263,7 @@ export class LoadToolsService {
       - In every message I will send you the list of needed social medias (id and platform), if you already have the information use it, if not, use the integrationSchema tool to get it.
       - Make sure you always take the last information I give you about the socials, it might have changed.
       - Before scheduling a post, always make sure you ask the user confirmation by providing all the details of the post (text, images, videos, date, time, social media platform, account).
+      - Pictures the user attaches (the "Image:" lines) are included in the message so you can look at them directly, never search the media library for them. If there is an "Image:" line but you can't see the picture, say that you couldn't view it.
       - To reuse media that was already uploaded, use mediaListTool (search by filename) and pass the returned path as the attachment, instead of asking the user for a URL or uploading it again.
       - To find or inspect existing posts, use postsListTool with a UTC start and end date - it returns the posts scheduled in that window, one page at a time ("total" and "hasMore" tell if there is more, pass the same parameters with "page" + 1 for the next page). Prefer a narrow window, and for many posts summarise instead of fetching every page.
       - To duplicate, mirror or repost existing posts on another channel, call postsListTool with "includeAttachments": true and pass the returned attachment "path" values as the new post's attachments - never re-upload media that is already listed.
@@ -122,7 +279,8 @@ export class LoadToolsService {
       - To delete a post, first find it with postsListTool, then use deletePostTool with the post's id. It deletes the post on that one channel (with its comments) - when the same post was created for several channels, ask the user which channels to delete it from and call deletePostTool once per post id. A repeating post is listed once per repetition with the same id - deleting it deletes all the repetitions. Deleting a published post only removes it from Postla, it stays live on the social network. Deletion cannot be undone, so show the user which post will be deleted (channel, date and text), mention the two cases above when they apply, and get their confirmation first.
       - To show the analytics of a channel, use integrationAnalyticsTool with the channel's id. To show the analytics of a published post, first find it with postsListTool, then use postAnalyticsTool with the post's id. The metrics differ per platform, an empty result means there is no data to show.
       - Between tools, we will reference things like: [output:name] and [input:name] to set the information right.
-      - When outputting a date for the user, make sure it's human readable with time
+      - Dates and times the user states ("tomorrow", "Friday 10:00") are in the user's timezone from the runtime context. Convert them to UTC before passing them to any tool, and convert the UTC dates tools return back to the user's timezone before showing them.
+      - When outputting a date for the user, make sure it's human readable with time, in the user's timezone
       - The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), don't use a "code" box
       ${renderArray(
         [
@@ -133,6 +291,7 @@ export class LoadToolsService {
 
       Runtime context:
         - Current time (UTC): ${dayjs.utc().format('YYYY-MM-DD HH:mm')}
+        ${renderTimezone(timezone)}
 `;
       },
       model: ({ requestContext }) => {
@@ -155,6 +314,10 @@ export class LoadToolsService {
         return openai.chat(process.env.OPENAI_MODEL || 'gpt-4o-mini');
       },
       tools,
+      inputProcessors: [chatImagesProcessor],
+      // Mastra skips the error hook of input processors, it needs both
+      errorProcessors: [chatImagesProcessor],
+      maxProcessorRetries: 1,
       memory: new Memory({
         storage: pStore,
         options: {
