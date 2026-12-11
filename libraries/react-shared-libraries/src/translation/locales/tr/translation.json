@@ -1386,5 +1386,6 @@
   "special_days_country_description": "Bu ülkenin özel günleri takvimde işaretlenir, bir gün yaklaşınca hatırlatma görürsünüz.",
   "special_day_country_tr": "Türkiye",
   "special_day_country_us": "ABD",
-  "special_day_country_none": "Kapalı"
+  "special_day_country_none": "Kapalı",
+  "special_days_update_failed": "Ayar güncellenemedi"
 }

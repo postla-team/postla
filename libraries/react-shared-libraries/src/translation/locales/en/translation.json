@@ -1386,5 +1386,6 @@
   "special_days_country_description": "Special days of this country are marked on the calendar, and you get a reminder when one is close.",
   "special_day_country_tr": "Türkiye",
   "special_day_country_us": "United States",
-  "special_day_country_none": "Off"
+  "special_day_country_none": "Off",
+  "special_days_update_failed": "Could not update the setting"
 }

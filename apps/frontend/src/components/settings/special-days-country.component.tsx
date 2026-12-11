@@ -49,10 +49,18 @@ const SpecialDaysCountryComponent = () => {
     async (event: React.ChangeEvent<HTMLSelectElement>) => {
       const specialDayCountries = [event.target.value];
 
-      await fetch('/settings/special-days', {
+      const response = await fetch('/settings/special-days', {
         method: 'POST',
         body: JSON.stringify({ specialDayCountries }),
       });
+
+      if (!response.ok) {
+        toaster.show(
+          t('special_days_update_failed', 'Could not update the setting'),
+          'warning'
+        );
+        return;
+      }
 
       mutate({ specialDayCountries });
       toaster.show(t('settings_updated', 'Settings updated'), 'success');
