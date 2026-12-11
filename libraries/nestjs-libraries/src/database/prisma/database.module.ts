@@ -43,6 +43,8 @@ import { WebhooksRepository } from '@gitroom/nestjs-libraries/database/prisma/we
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
 import { SignatureRepository } from '@gitroom/nestjs-libraries/database/prisma/signatures/signature.repository';
 import { SignatureService } from '@gitroom/nestjs-libraries/database/prisma/signatures/signature.service';
+import { CustomSpecialDayRepository } from '@gitroom/nestjs-libraries/database/prisma/custom-special-days/custom.special.day.repository';
+import { CustomSpecialDayService } from '@gitroom/nestjs-libraries/database/prisma/custom-special-days/custom.special.day.service';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 import { SetsService } from '@gitroom/nestjs-libraries/database/prisma/sets/sets.service';
@@ -97,6 +99,8 @@ import { ByokAiService } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
     AutopostRepository,
     AutopostService,
     SignatureService,
+    CustomSpecialDayRepository,
+    CustomSpecialDayService,
     MediaService,
     MediaRepository,
     AgenciesService,

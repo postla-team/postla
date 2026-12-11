@@ -1392,5 +1392,16 @@
   "special_day_tomorrow": "{{name}}: yarın",
   "special_day_days_left": "{{name}}: {{days}} gün kaldı",
   "special_day_prepare_post": "Post hazırla",
-  "special_day_dismiss": "Kapat"
+  "special_day_dismiss": "Kapat",
+  "special_days_custom_title": "Kendi günleriniz",
+  "special_days_custom_description": "Kampanya başlangıcı ya da yıldönümü gibi yalnızca size ait günler ekleyin. Takvimde işaretlenir ve aynı hatırlatmayı verir.",
+  "special_days_custom_empty": "Henüz gün eklenmedi.",
+  "special_days_custom_add": "Gün ekle",
+  "special_days_custom_add_title": "Özel gün ekle",
+  "special_days_custom_name": "Ad",
+  "special_days_custom_date": "Tarih",
+  "special_days_custom_repeat": "Her yıl tekrarla",
+  "special_days_custom_every_year": "Her yıl",
+  "special_days_custom_add_failed": "Özel gün eklenemedi",
+  "special_days_custom_delete_failed": "Özel gün silinemedi"
 }

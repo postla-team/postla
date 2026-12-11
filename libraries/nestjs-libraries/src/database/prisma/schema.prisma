@@ -40,6 +40,7 @@ model Organization {
   submittedPost       Post[]               @relation("submittedForOrg")
   sets                Sets[]
   signatures          Signatures[]
+  customSpecialDays   CustomSpecialDay[]
   subscription        Subscription?
   tags                Tags[]
   thirdParty          ThirdParty[]
@@ -436,6 +437,21 @@ model Signatures {
   organization   Organization @relation(fields: [organizationId], references: [id])
 
   @@index([createdAt])
+  @@index([organizationId])
+  @@index([deletedAt])
+}
+
+model CustomSpecialDay {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  date           String
+  repeatYearly   Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
   @@index([organizationId])
   @@index([deletedAt])
 }

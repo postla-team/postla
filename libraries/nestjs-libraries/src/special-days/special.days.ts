@@ -6,6 +6,15 @@ export interface SpecialDay {
   key: string;
   date: string;
   countries: string[];
+  // only set for an organization's own days, the name is shown as written
+  name?: string;
+}
+
+export interface CustomSpecialDayEntry {
+  id: string;
+  name: string;
+  date: string;
+  repeatYearly: boolean;
 }
 
 export interface UpcomingSpecialDay {
@@ -83,3 +92,35 @@ export const getUpcomingSpecialDay = (
     .map((day) => ({ day, daysLeft: daysUntil(day.date, today) }))
     .filter((item) => item.daysLeft >= 0 && item.daysLeft <= windowDays)
     .sort((a, b) => a.daysLeft - b.daysLeft)[0];
+
+// a repeating day starts in the year it was entered and ends at toYear, so a
+// date entered for 2027 never shows up in 2026; the key stays the same and
+// the date changes, which keeps the dismiss id (key:date) unique per year
+export const expandCustomSpecialDays = (
+  custom: CustomSpecialDayEntry[],
+  fromYear: number,
+  toYear: number
+): SpecialDay[] =>
+  custom.flatMap((entry) => {
+    const toDay = (date: string): SpecialDay => ({
+      key: `custom:${entry.id}`,
+      name: entry.name,
+      date,
+      countries: [],
+    });
+
+    if (!entry.repeatYearly) {
+      return [toDay(entry.date)];
+    }
+
+    const [firstYear, month, day] = entry.date.split('-').map(Number);
+    const days: SpecialDay[] = [];
+    for (let year = Math.max(fromYear, firstYear); year <= toYear; year++) {
+      // 29 February does not exist in most years, Date.UTC rolls it into March
+      const probe = new Date(Date.UTC(year, month - 1, day));
+      if (probe.getUTCMonth() === month - 1) {
+        days.push(toDay(`${year}-${entry.date.slice(5)}`));
+      }
+    }
+    return days;
+  });

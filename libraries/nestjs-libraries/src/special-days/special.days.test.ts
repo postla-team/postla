@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
+  CustomSpecialDayEntry,
   SPECIAL_DAY_COUNTRIES,
+  SpecialDay,
   daysUntil,
+  expandCustomSpecialDays,
   getSpecialDaysForCountries,
   getUpcomingSpecialDay,
   resolveSpecialDayCountries,
@@ -127,5 +130,107 @@ describe('resolveSpecialDayCountries', () => {
 
   it('shows nothing when the user turned it off', () => {
     expect(resolveSpecialDayCountries(['NONE'], 'tr')).toEqual([]);
+  });
+});
+
+describe('expandCustomSpecialDays', () => {
+  const entry = (
+    overrides: Partial<CustomSpecialDayEntry> = {}
+  ): CustomSpecialDayEntry => ({
+    id: 'a1',
+    name: 'Launch week',
+    date: '2026-03-10',
+    repeatYearly: false,
+    ...overrides,
+  });
+  const dates = (days: SpecialDay[]) => days.map((day) => day.date);
+
+  it('keeps a one-off day as is, even outside the year range', () => {
+    expect(
+      expandCustomSpecialDays([entry({ date: '2020-03-10' })], 2026, 2029)
+    ).toEqual([
+      {
+        key: 'custom:a1',
+        name: 'Launch week',
+        date: '2020-03-10',
+        countries: [],
+      },
+    ]);
+  });
+
+  it('repeats from the entered year up to the last year of the range', () => {
+    expect(
+      dates(expandCustomSpecialDays([entry({ repeatYearly: true })], 2025, 2029))
+    ).toEqual(['2026-03-10', '2027-03-10', '2028-03-10', '2029-03-10']);
+  });
+
+  it('starts at the first year of the range when entered earlier', () => {
+    expect(
+      dates(
+        expandCustomSpecialDays(
+          [entry({ date: '2020-03-10', repeatYearly: true })],
+          2025,
+          2027
+        )
+      )
+    ).toEqual(['2025-03-10', '2026-03-10', '2027-03-10']);
+  });
+
+  it('returns nothing when the range ends before the first year', () => {
+    expect(
+      expandCustomSpecialDays(
+        [entry({ date: '2030-03-10', repeatYearly: true })],
+        2025,
+        2029
+      )
+    ).toEqual([]);
+  });
+
+  it('repeats 29 February only in leap years', () => {
+    expect(
+      dates(
+        expandCustomSpecialDays(
+          [entry({ date: '2024-02-29', repeatYearly: true })],
+          2024,
+          2029
+        )
+      )
+    ).toEqual(['2024-02-29', '2028-02-29']);
+  });
+
+  it('gives every year of a repeating day its own dismiss id', () => {
+    const ids = expandCustomSpecialDays(
+      [entry({ repeatYearly: true })],
+      2026,
+      2029
+    ).map((day) => `${day.key}:${day.date}`);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('gives each custom day its own key', () => {
+    const keys = expandCustomSpecialDays(
+      [entry(), entry({ id: 'b2', date: '2026-04-01' })],
+      2026,
+      2026
+    ).map((day) => day.key);
+    expect(keys).toEqual(['custom:a1', 'custom:b2']);
+  });
+
+  it('returns nothing for an empty list', () => {
+    expect(expandCustomSpecialDays([], 2026, 2029)).toEqual([]);
+  });
+
+  it('puts the first listed day first when two days share a date', () => {
+    const own = expandCustomSpecialDays(
+      [entry({ date: '2026-12-25' })],
+      2026,
+      2026
+    );
+    const builtIn: SpecialDay[] = [
+      { key: 'christmas', date: '2026-12-25', countries: ['US'] },
+    ];
+    expect(
+      getUpcomingSpecialDay([...own, ...builtIn], '2026-12-24')?.day.key
+    ).toBe('custom:a1');
   });
 });
