@@ -69,6 +69,11 @@ import {
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
+import {
+  useSpecialDayName,
+  useSpecialDays,
+} from '@gitroom/frontend/components/launches/helpers/use.special.days';
+import { SpecialDay } from '@gitroom/nestjs-libraries/special-days/special.days';
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -460,6 +465,9 @@ const DaySlotColumn: FC<{ option: any[]; startDate: string }> = memo(
 export const DayView = () => {
   const calendar = useCalendar();
   const { integrations, posts, postDates, startDate } = calendar;
+  const { byDate } = useSpecialDays();
+  const specialDayName = useSpecialDayName();
+  const specialDay = byDate.get(newDayjs(startDate).format('YYYY-MM-DD'));
 
   // Set dayjs locale based on current language
   const currentLanguage = i18next.resolvedLanguage || 'en';
@@ -527,6 +535,11 @@ export const DayView = () => {
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        {specialDay && (
+          <div className="text-center text-[13px] text-newTableTextFocused pb-[10px] shrink-0">
+            {specialDayName(specialDay)}
+          </div>
+        )}
         {options.map((option, index) => (
           <Fragment key={option[0].time}>
             {/* sits in the 20px gap under the previous slot */}
@@ -559,6 +572,8 @@ export const DayView = () => {
 export const WeekView = () => {
   const { startDate, endDate } = useCalendar();
   const t = useT();
+  const { byDate } = useSpecialDays();
+  const specialDayName = useSpecialDayName();
 
   // Use dayjs to get localized day names
   const localizedDays = useMemo(() => {
@@ -583,28 +598,43 @@ export const WeekView = () => {
       <div className="flex-1 relative">
         <div className="grid [grid-template-columns:136px_repeat(7,_minmax(0,_1fr))] tablet:[grid-template-columns:72px_repeat(7,_minmax(100px,_1fr))] gap-[4px] rounded-[10px] absolute h-full start-0 top-0 w-full overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
           <div className="z-10 bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0"></div>
-          {localizedDays.map((day, index) => (
-            <div
-              key={day.name}
-              className="p-2 text-center bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0 z-[20]"
-            >
-              <div className="text-[14px] font-[500] text-newTableText">
-                {day.name}
-              </div>
+          {localizedDays.map((day, index) => {
+            const specialDay = byDate.get(day.date.format('YYYY-MM-DD'));
+            return (
               <div
+                key={day.name}
                 className={clsx(
-                  'text-[14px] font-[600] flex items-center justify-center gap-[6px]',
-                  day.day === newDayjs().format('L') &&
-                    'text-newTableTextFocused'
+                  'p-2 text-center bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0 z-[20]',
+                  specialDay && 'leading-[16px]'
                 )}
               >
-                {day.day === newDayjs().format('L') && (
-                  <div className="w-[6px] h-[6px] bg-newTableTextFocused rounded-full" />
+                <div className="text-[14px] font-[500] text-newTableText">
+                  {day.name}
+                </div>
+                <div
+                  className={clsx(
+                    'text-[14px] font-[600] flex items-center justify-center gap-[6px]',
+                    day.day === newDayjs().format('L') &&
+                      'text-newTableTextFocused'
+                  )}
+                >
+                  {day.day === newDayjs().format('L') && (
+                    <div className="w-[6px] h-[6px] bg-newTableTextFocused rounded-full" />
+                  )}
+                  {day.day}
+                </div>
+                {specialDay && (
+                  <div
+                    className="w-full truncate text-[11px] leading-[13px] text-newTableTextFocused"
+                    data-tooltip-id="tooltip"
+                    data-tooltip-content={specialDayName(specialDay)}
+                  >
+                    {specialDayName(specialDay)}
+                  </div>
                 )}
-                {day.day}
               </div>
-            </div>
-          ))}
+            );
+          })}
           {hours.map((hour) => (
             <Fragment key={hour}>
               <div className="p-2 pe-4 tablet:px-[4px] text-center items-center justify-center flex text-[14px] tablet:text-[12px] tablet:whitespace-nowrap text-newTableText">
@@ -632,6 +662,7 @@ export const WeekView = () => {
 export const MonthView = () => {
   const { startDate } = useCalendar();
   const t = useT();
+  const { byDate } = useSpecialDays();
 
   // Use dayjs to get localized day names
   const localizedDays = useMemo(() => {
@@ -702,6 +733,7 @@ export const MonthView = () => {
               <CalendarColumn
                 getDate={newDayjs(date.day).endOf('day')}
                 randomHour={true}
+                specialDay={byDate.get(date.day.format('YYYY-MM-DD'))}
               />
             </div>
           ))}
@@ -807,13 +839,109 @@ export const Calendar = () => {
     </>
   );
 };
+export const useAddPostModal = (
+  getDate: dayjs.Dayjs,
+  randomHour?: boolean
+) => {
+  const t = useT();
+  const user = useUser();
+  const modal = useModals();
+  const { integrations, sets, signature, reloadCalendarView } = useCalendar();
+  const maxScheduleDays = user?.tier?.max_schedule_days;
+
+  return useCallback(async () => {
+    if (
+      maxScheduleDays &&
+      getDate
+        .startOf('day')
+        .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
+    ) {
+      openEarlyAccessModal({ trigger_source: 'post_limit' });
+      return;
+    }
+
+    const set: any = !sets.length
+      ? undefined
+      : await new Promise((resolve) => {
+          modal.openModal({
+            title: t('select_set', 'Select a Set'),
+            closeOnClickOutside: true,
+            askClose: false,
+            closeOnEscape: true,
+            withCloseButton: true,
+            onClose: () => resolve('exit'),
+            children: (
+              <SetSelectionModal
+                sets={sets}
+                onSelect={(selectedSet) => {
+                  resolve(selectedSet);
+                  modal.closeAll();
+                }}
+                onContinueWithoutSet={() => {
+                  resolve(undefined);
+                  modal.closeAll();
+                }}
+              />
+            ),
+          });
+        });
+
+    if (set === 'exit') return;
+
+    modal.openModal({
+      id: 'add-edit-modal',
+      closeOnClickOutside: false,
+      removeLayout: true,
+      closeOnEscape: false,
+      withCloseButton: false,
+      askClose: true,
+      fullScreen: true,
+      classNames: {
+        modal: 'w-[100%] max-w-[1400px] text-textColor',
+      },
+      children: (
+        <AddEditModal
+          allIntegrations={integrations.map((p) => ({
+            ...p,
+          }))}
+          integrations={integrations.slice(0).map((p) => ({
+            ...p,
+          }))}
+          mutate={reloadCalendarView}
+          {...(signature?.id && !set
+            ? {
+                onlyValues: [
+                  {
+                    content: '\n' + signature.content,
+                  },
+                ],
+              }
+            : {})}
+          date={
+            randomHour
+              ? getDate.hour(Math.floor(Math.random() * 24))
+              : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
+                newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
+              ? newDayjs().add(10, 'minute')
+              : getDate
+          }
+          {...(set?.content ? { set: JSON.parse(set.content) } : {})}
+          reopenModal={() => ({})}
+        />
+      ),
+      size: '80%',
+    });
+  }, [integrations, getDate, sets, signature, maxScheduleDays, randomHour]);
+};
 export const CalendarColumn: FC<{
   getDate: dayjs.Dayjs;
   randomHour?: boolean;
+  specialDay?: SpecialDay;
 }> = memo((props) => {
   const t = useT();
 
-  const { getDate, randomHour } = props;
+  const { getDate, randomHour, specialDay } = props;
+  const specialDayName = useSpecialDayName();
   const user = useUser();
   const {
     integrations,
@@ -822,8 +950,6 @@ export const CalendarColumn: FC<{
     changeDate,
     display,
     reloadCalendarView,
-    sets,
-    signature,
     loading,
     currentHour,
   } = useCalendar();
@@ -992,89 +1118,7 @@ export const CalendarColumn: FC<{
     }),
   }), [posts, isBeforeNow, maxScheduleDays]);
 
-  const addModal = useCallback(async () => {
-    if (
-      maxScheduleDays &&
-      getDate
-        .startOf('day')
-        .isAfter(newDayjs().add(maxScheduleDays, 'day').startOf('day'))
-    ) {
-      openEarlyAccessModal({ trigger_source: 'post_limit' });
-      return;
-    }
-
-    const set: any = !sets.length
-      ? undefined
-      : await new Promise((resolve) => {
-          modal.openModal({
-            title: t('select_set', 'Select a Set'),
-            closeOnClickOutside: true,
-            askClose: false,
-            closeOnEscape: true,
-            withCloseButton: true,
-            onClose: () => resolve('exit'),
-            children: (
-              <SetSelectionModal
-                sets={sets}
-                onSelect={(selectedSet) => {
-                  resolve(selectedSet);
-                  modal.closeAll();
-                }}
-                onContinueWithoutSet={() => {
-                  resolve(undefined);
-                  modal.closeAll();
-                }}
-              />
-            ),
-          });
-        });
-
-    if (set === 'exit') return;
-
-    modal.openModal({
-      id: 'add-edit-modal',
-      closeOnClickOutside: false,
-      removeLayout: true,
-      closeOnEscape: false,
-      withCloseButton: false,
-      askClose: true,
-      fullScreen: true,
-      classNames: {
-        modal: 'w-[100%] max-w-[1400px] text-textColor',
-      },
-      children: (
-        <AddEditModal
-          allIntegrations={integrations.map((p) => ({
-            ...p,
-          }))}
-          integrations={integrations.slice(0).map((p) => ({
-            ...p,
-          }))}
-          mutate={reloadCalendarView}
-          {...(signature?.id && !set
-            ? {
-                onlyValues: [
-                  {
-                    content: '\n' + signature.content,
-                  },
-                ],
-              }
-            : {})}
-          date={
-            randomHour
-              ? getDate.hour(Math.floor(Math.random() * 24))
-              : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
-                newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
-              ? newDayjs().add(10, 'minute')
-              : getDate
-          }
-          {...(set?.content ? { set: JSON.parse(set.content) } : {})}
-          reopenModal={() => ({})}
-        />
-      ),
-      size: '80%',
-    });
-  }, [integrations, getDate, sets, signature, maxScheduleDays]);
+  const addModal = useAddPostModal(getDate, randomHour);
 
   const addProvider = useAddProvider(undefined, false, integrations.length);
   return (
@@ -1106,6 +1150,22 @@ export const CalendarColumn: FC<{
             {getDate.date()}
           </div>
         </div>
+      )}
+      {display === 'month' && specialDay && (
+        <>
+          <div
+            className="px-[4px] pb-[2px] text-[11px] leading-[14px] text-newTableTextFocused truncate text-center mobile:hidden"
+            data-tooltip-id="tooltip"
+            data-tooltip-content={specialDayName(specialDay)}
+          >
+            {specialDayName(specialDay)}
+          </div>
+          <div
+            className="hidden mobile:block w-[6px] h-[6px] mx-auto rounded-full bg-newTableTextFocused"
+            data-tooltip-id="tooltip"
+            data-tooltip-content={specialDayName(specialDay)}
+          />
+        </>
       )}
       <div
         className={clsx(

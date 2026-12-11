@@ -7,6 +7,7 @@ import OrganizationNameComponent from '@gitroom/frontend/components/settings/org
 import AuthenticationComponent from '@gitroom/frontend/components/settings/authentication.component';
 import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
 import ShortlinkPreferenceComponent from '@gitroom/frontend/components/settings/shortlink-preference.component';
+import SpecialDaysCountryComponent from '@gitroom/frontend/components/settings/special-days-country.component';
 import DeleteAccountComponent from '@gitroom/frontend/components/settings/delete-account.component';
 
 const MetricComponent = dynamic(
@@ -26,6 +27,7 @@ export const GlobalSettings = () => {
       <MetricComponent />
       <EmailNotificationsComponent />
       <ShortlinkPreferenceComponent />
+      <SpecialDaysCountryComponent />
       <DeleteAccountComponent />
       <div className="mt-[24px] p-[16px] rounded-[12px] border border-newBorder bg-newBgColorInner flex flex-col gap-[8px] text-[13px] text-textItemBlur">
         <div className="text-[14px] font-[600] text-newTextColor">

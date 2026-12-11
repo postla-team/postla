@@ -814,6 +814,31 @@ export class OrganizationRepository {
     });
   }
 
+  getSpecialDayCountries(orgId: string) {
+    return this._organization.model.organization.findUnique({
+      where: {
+        id: orgId,
+      },
+      select: {
+        specialDayCountries: true,
+      },
+    });
+  }
+
+  updateSpecialDayCountries(orgId: string, specialDayCountries: string[]) {
+    return this._organization.model.organization.update({
+      where: {
+        id: orgId,
+      },
+      data: {
+        specialDayCountries,
+      },
+      select: {
+        specialDayCountries: true,
+      },
+    });
+  }
+
   createOrgForUser(userId: string, name: string) {
     return this._organization.model.organization.create({
       data: {

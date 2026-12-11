@@ -320,6 +320,17 @@ export class OrganizationService {
     );
   }
 
+  getSpecialDayCountries(orgId: string) {
+    return this._organizationRepository.getSpecialDayCountries(orgId);
+  }
+
+  updateSpecialDayCountries(orgId: string, specialDayCountries: string[]) {
+    return this._organizationRepository.updateSpecialDayCountries(
+      orgId,
+      specialDayCountries
+    );
+  }
+
   createOrgForUser(userId: string, body: CreateOrganizationDto) {
     return this._organizationRepository.createOrgForUser(
       userId,
