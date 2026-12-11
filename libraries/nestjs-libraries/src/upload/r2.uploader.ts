@@ -16,7 +16,10 @@ import crypto from 'crypto';
 import path from 'path';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
-import { formatStorageSize } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import {
+  formatStorageSize,
+  MAX_SINGLE_REQUEST_VIDEO_BYTES,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeFromBuffer } = require('file-type');
 
@@ -74,6 +77,28 @@ export interface R2UploadLimits {
   maxImageBytes: number;
   remainingStorageBytes: number;
   tier: string;
+}
+
+function maxUploadBytes(ext: string, limits: R2UploadLimits) {
+  if (!multipartExtToMime()[ext].startsWith('video/')) {
+    return limits.maxImageBytes;
+  }
+  // a .mov is only usable once the normalizer turned it into an mp4
+  return ext === '.mov'
+    ? Math.min(limits.maxVideoBytes, MAX_SINGLE_REQUEST_VIDEO_BYTES)
+    : limits.maxVideoBytes;
+}
+
+function tooLargeMessage(
+  ext: string,
+  maxFileBytes: number,
+  limits: R2UploadLimits
+) {
+  const size = formatStorageSize(maxFileBytes);
+  // below the plan limit only when the .mov cap applied
+  return ext === '.mov' && maxFileBytes < limits.maxVideoBytes
+    ? `MOV files can be up to ${size}. Upload an MP4 for larger videos.`
+    : `File is too large. Maximum allowed size for your plan is ${size}.`;
 }
 
 export default async function handleR2Upload(
@@ -136,18 +161,15 @@ export async function createMultipartUpload(
     return res.status(400).json({ message: 'Unsupported file type.' });
   }
   const safeContentType = multipartExtToMime()[safeExt];
-  const isVideo = safeContentType.startsWith('video/');
 
   if (limits && typeof file?.size === 'number' && file.size > 0) {
-    const maxFileBytes = isVideo ? limits.maxVideoBytes : limits.maxImageBytes;
+    const maxFileBytes = maxUploadBytes(safeExt, limits);
     if (file.size > maxFileBytes) {
       return res.status(400).json({
         code: 'FILE_TOO_LARGE',
         limitBytes: maxFileBytes,
         tier: limits.tier,
-        message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
-          maxFileBytes
-        )}.`,
+        message: tooLargeMessage(safeExt, maxFileBytes, limits),
       });
     }
     if (file.size > limits.remainingStorageBytes) {
@@ -221,15 +243,23 @@ export async function listParts(req: Request, res: Response) {
   const { key, uploadId } = req.body;
 
   try {
-    const params = {
-      Bucket: CLOUDFLARE_BUCKETNAME,
-      Key: key,
-      UploadId: uploadId,
-    };
-    const command = new ListPartsCommand({ ...params });
-    const response = await R2.send(command);
+    // one call returns at most 1000 parts, a large upload has several times that
+    const parts = [];
+    let marker: string | undefined;
+    do {
+      const response = await R2.send(
+        new ListPartsCommand({
+          Bucket: CLOUDFLARE_BUCKETNAME,
+          Key: key,
+          UploadId: uploadId,
+          PartNumberMarker: marker,
+        })
+      );
+      parts.push(...(response.Parts || []));
+      marker = response.IsTruncated ? response.NextPartNumberMarker : undefined;
+    } while (marker);
 
-    return res.status(200).json(response['Parts']);
+    return res.status(200).json(parts);
   } catch (err) {
     console.log('Error', err);
     return res.status(500).json(err);
@@ -260,7 +290,6 @@ export async function completeMultipartUpload(
       return res.status(400).json({ message: 'Unsupported file type.' });
     }
     const expectedMime = multipartExtToMime()[safeExt];
-    const isVideo = expectedMime.startsWith('video/');
 
     const headMeta = await R2.send(
       new HeadObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
@@ -268,9 +297,7 @@ export async function completeMultipartUpload(
     const actualSize = Number(headMeta.ContentLength || 0);
 
     if (limits) {
-      const maxFileBytes = isVideo
-        ? limits.maxVideoBytes
-        : limits.maxImageBytes;
+      const maxFileBytes = maxUploadBytes(safeExt, limits);
       if (actualSize > maxFileBytes) {
         await R2.send(
           new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
@@ -279,9 +306,7 @@ export async function completeMultipartUpload(
           code: 'FILE_TOO_LARGE',
           limitBytes: maxFileBytes,
           tier: limits.tier,
-          message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
-            maxFileBytes
-          )}.`,
+          message: tooLargeMessage(safeExt, maxFileBytes, limits),
         });
       }
       if (actualSize > limits.remainingStorageBytes) {

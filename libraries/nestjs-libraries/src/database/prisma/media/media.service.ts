@@ -33,12 +33,12 @@ import {
 } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 import {
   getTierPricing,
-  MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
   pricing,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
   formatStorageSize,
   isPlanLimitsEnforced,
+  MAX_SINGLE_REQUEST_VIDEO_BYTES,
   mbToBytes,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { R2UploadLimits } from '@gitroom/nestjs-libraries/upload/r2.uploader';
@@ -70,7 +70,7 @@ const IMAGE_RULES: MediaProcessorJob['rules'] = {
   image: { jpeg_quality: 90, keep_format: true },
 };
 const LIMITS: MediaProcessorJob['limits'] = {
-  max_input_bytes: MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
+  max_input_bytes: MAX_SINGLE_REQUEST_VIDEO_BYTES,
   max_duration_seconds: 900,
   timeout_seconds: 1200,
 };
@@ -261,6 +261,11 @@ export class MediaService {
   // gigabytes of heap
   async uploadFromUrl(org: string, url: string, adjust?: boolean) {
     const limits = await this.getR2UploadLimits(org);
+    // fetched and stored within one request, so multipart-only sizes stay out
+    limits.maxVideoBytes = Math.min(
+      limits.maxVideoBytes,
+      MAX_SINGLE_REQUEST_VIDEO_BYTES
+    );
 
     let response: globalThis.Response;
     try {
@@ -288,7 +293,7 @@ export class MediaService {
         code: 'FILE_TOO_LARGE',
         tier: limits.tier,
         limitBytes: limits.maxVideoBytes,
-        message: `File is too large. Maximum allowed size for your plan is ${formatStorageSize(
+        message: `File is too large. Maximum allowed size for this upload is ${formatStorageSize(
           limits.maxVideoBytes
         )}.`,
       });
@@ -379,7 +384,9 @@ export class MediaService {
     if (
       !this.processor ||
       !PROCESSABLE[extname(fileName).toLowerCase()] ||
-      !client
+      !client ||
+      // the normalizer writes its result back with a single PUT
+      fileSize > MAX_SINGLE_REQUEST_VIDEO_BYTES
     ) {
       return media;
     }

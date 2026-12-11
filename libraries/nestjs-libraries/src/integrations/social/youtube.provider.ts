@@ -1,3 +1,4 @@
+import { mbToBytes } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -82,6 +83,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   ];
 
   editor = 'normal' as const;
+  override maxVideoBytes() {
+    return mbToBytes(256 * 1024);
+  }
+
   maxLength() {
     return 5000;
   }

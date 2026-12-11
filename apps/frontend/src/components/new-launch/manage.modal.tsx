@@ -936,7 +936,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           if (item.errors !== true) {
             toaster.show(
               `${capitalize(item.identifier.split('-')[0])} (${item.name}): ${
-                item.errors
+                item.errorKey
+                  ? t(item.errorKey, item.errors, item.errorParams)
+                  : item.errors
               }`,
               'warning'
             );

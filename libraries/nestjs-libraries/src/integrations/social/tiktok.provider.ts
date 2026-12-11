@@ -1,3 +1,4 @@
+import { mbToBytes } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -51,6 +52,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 10000;
   dto = TikTokDto;
   editor = 'normal' as const;
+  override maxVideoBytes() {
+    return mbToBytes(4096);
+  }
+
   maxLength() {
     return 2000;
   }

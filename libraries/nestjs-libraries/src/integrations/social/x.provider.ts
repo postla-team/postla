@@ -1,3 +1,4 @@
+import { mbToBytes } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { TweetV2, TwitterApi } from 'twitter-api-v2';
 import { createHmac, randomBytes } from 'crypto';
 import { parseFragment } from 'parse5';
@@ -99,6 +100,19 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   // regular tweets are stripped to plain text inside the provider.
   editor = 'html' as const;
   dto = XDto;
+
+  override maxVideoBytes(
+    additionalSettings: any[],
+    settings: any,
+    mediaCount: number
+  ) {
+    const isTwitterPremium = !!additionalSettings.find(
+      (p: any) => p?.title === 'Verified'
+    )?.value;
+    return isTwitterPremium
+      ? super.maxVideoBytes(additionalSettings, settings, mediaCount)
+      : mbToBytes(512);
+  }
 
   maxLength(additionalSettings?: any, settings?: any) {
     // Articles are long-form content, the tweet character limit doesn't apply.

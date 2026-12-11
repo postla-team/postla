@@ -32,13 +32,18 @@ export const PLATFORM_VIDEO_LIMITS = [
   { platform: 'YouTube', limit: '256 GB' },
   { platform: 'TikTok', limit: '4 GB' },
   { platform: 'Pinterest', limit: '2 GB' },
-  { platform: 'Instagram Reels / Threads / Facebook', limit: '1 GB' },
-  { platform: 'X (Twitter)', limit: '512 MB (Premium+)' },
+  { platform: 'Instagram Reels', limit: '300 MB' },
+  { platform: 'Threads / Facebook', limit: '1 GB' },
+  { platform: 'X (Twitter)', limit: '512 MB (Premium: 5 GB)' },
   { platform: 'LinkedIn', limit: '500 MB' },
   { platform: 'Bluesky', limit: '100 MB' },
 ] as const;
 
 export const mbToBytes = (mb: number): number => Math.round(mb * 1024 * 1024);
+
+// Largest video one request can carry: R2 caps a single PUT at about 5 GiB.
+// Bigger files only go up as multipart from the web app
+export const MAX_SINGLE_REQUEST_VIDEO_BYTES = mbToBytes(5120);
 
 export const formatStorageSize = (bytes: number): string => {
   const safeBytes = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
@@ -167,7 +172,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     features: [
       '150 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
-      'Dosya başına 5 GB video yükleme · 500 GB depolama (365 gün)',
+      'Dosya başına 25 GB video yükleme · 500 GB depolama (365 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'Gelişmiş analitik ve müşteri grupları',
       'MCP (Claude & AI ajan) bağlantısı',

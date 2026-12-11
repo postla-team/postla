@@ -55,6 +55,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { formatStorageSize } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { stripLinks } from '@gitroom/helpers/utils/strip.links';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
@@ -1216,6 +1217,19 @@ export class PostsService {
           orgId,
           media.flat().map((m) => m.path)
         );
+        const oversized =
+          errors === true
+            ? await this.findOversizedVideo(orgId, media, (mediaCount) =>
+                provider.maxVideoBytes(
+                  additionalSettings,
+                  settings,
+                  mediaCount
+                )
+              )
+            : undefined;
+        if (oversized) {
+          errors = `Video is ${oversized.size}, but this channel accepts videos up to ${oversized.limit}. Remove the channel or upload a smaller video.`;
+        }
         if (errors === true) {
           try {
             errors = await provider.checkValidity(
@@ -1258,6 +1272,12 @@ export class PostsService {
           valid,
           settingsError,
           errors,
+          ...(oversized
+            ? {
+                errorKey: 'video_too_large_for_channel',
+                errorParams: oversized,
+              }
+            : {}),
           emptyContent,
           tooLong,
           maximumCharacters,
@@ -1295,6 +1315,46 @@ export class PostsService {
     }
 
     return `Attachment ${missing} was not found in your media library. Upload it first (MCP: uploadFromUrlTool / generateImageTool, API: /public/v1/upload) and use the returned path exactly; file names are random and cannot be predicted.`;
+  }
+
+  // Refuses at scheduling time what the channel would refuse at publishing
+  // time. Sizes come from the media library, unknown ones are let through
+  private async findOversizedVideo(
+    orgId: string,
+    entries: Array<Array<{ path: string }>>,
+    maxBytes: (mediaCount: number) => number
+  ) {
+    const videos = entries
+      .flat()
+      .map((m) => m.path)
+      .filter((path) => hasExtension(path, 'mp4'));
+    if (!videos.length) {
+      return undefined;
+    }
+
+    const stored = await this._mediaService.getExistingMediaPaths(
+      orgId,
+      videos
+    );
+    for (const entry of entries) {
+      const limit = maxBytes(entry.length);
+      for (const { path } of entry) {
+        const media = stored.find(
+          (m) =>
+            m.path === path || m.name === path?.split('?')[0].split('/').pop()
+        );
+        // still being shrunk by the normalizer, its size is not final
+        const size =
+          media?.status === 'processing' ? 0 : Number(media?.fileSize || 0);
+        if (size > limit) {
+          return {
+            size: formatStorageSize(size),
+            limit: formatStorageSize(limit),
+          };
+        }
+      }
+    }
+    return undefined;
   }
 
   /** Returns the first class-validator message (incl. nested children), or ''. */

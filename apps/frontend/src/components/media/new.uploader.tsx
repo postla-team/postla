@@ -19,6 +19,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import {
   FREE_PLAN_LIMITS,
   formatStorageSize,
+  MAX_SINGLE_REQUEST_VIDEO_BYTES,
   mbToBytes,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
@@ -65,9 +66,14 @@ export function useUppyUploader(props: {
   const fetch = useFetch();
 
   const tierName = user?.tier?.current || 'FREE';
-  const maxVideoBytes = mbToBytes(
+  const planVideoBytes = mbToBytes(
     user?.tier?.max_upload_size_mb ?? FREE_PLAN_LIMITS.maxUploadSizeMb
   );
+  // only the multipart (cloudflare) upload carries more than one request's worth
+  const maxVideoBytes =
+    storageProvider === 'cloudflare'
+      ? planVideoBytes
+      : Math.min(planVideoBytes, MAX_SINGLE_REQUEST_VIDEO_BYTES);
   const maxImageBytes = mbToBytes(
     user?.tier?.max_image_size_mb ?? FREE_PLAN_LIMITS.maxImageSizeMb
   );

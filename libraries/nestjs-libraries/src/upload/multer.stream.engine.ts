@@ -4,12 +4,10 @@ import { Readable } from 'stream';
 import { IUploadProvider } from './upload.interface';
 import { UploadFactory } from './upload.factory';
 import { uploadStreamToStorage } from './custom.upload.validation';
-import {
-  getTierPricing,
-  MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
-} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { getTierPricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
   isPlanLimitsEnforced,
+  MAX_SINGLE_REQUEST_VIDEO_BYTES,
   mbToBytes,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 
@@ -47,9 +45,14 @@ export class MulterStreamEngine implements StorageEngine {
       };
     } else {
       limits = {
-        maxVideoBytes: MAX_GLOBAL_VIDEO_UPLOAD_BYTES,
+        maxVideoBytes: MAX_SINGLE_REQUEST_VIDEO_BYTES,
       };
     }
+
+    limits.maxVideoBytes = Math.min(
+      limits.maxVideoBytes!,
+      MAX_SINGLE_REQUEST_VIDEO_BYTES
+    );
 
     uploadStreamToStorage(
       this.storage,
@@ -99,6 +102,6 @@ export function streamUploadOptions() {
   engine = engine || new MulterStreamEngine(UploadFactory.createStorage());
   return {
     storage: engine,
-    limits: { fileSize: MAX_GLOBAL_VIDEO_UPLOAD_BYTES + 1 },
+    limits: { fileSize: MAX_SINGLE_REQUEST_VIDEO_BYTES + 1 },
   };
 }

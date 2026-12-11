@@ -162,7 +162,7 @@ export const pricing: PricingInterface = {
     generate_videos: 0,
     clipping_minutes: 0,
     automation_runs: 30000,
-    max_upload_size_mb: 5120,
+    max_upload_size_mb: 25600,
     max_image_size_mb: 50,
     max_storage_mb: 512000,
     media_retention_days: 365,
@@ -173,6 +173,3 @@ export const pricing: PricingInterface = {
 export const getTierPricing = (tier?: string | null): PricingInnerInterface => {
   return (tier && pricing[tier]) || pricing.FREE;
 };
-
-export const MAX_GLOBAL_VIDEO_UPLOAD_BYTES =
-  pricing.ULTIMATE.max_upload_size_mb * 1024 * 1024;

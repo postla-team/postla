@@ -53,6 +53,18 @@ export class InstagramStandaloneProvider
   dto = InstagramDto;
 
   editor = 'normal' as const;
+  override maxVideoBytes(
+    additionalSettings: any[],
+    settings: any,
+    mediaCount: number
+  ) {
+    return instagramProvider.maxVideoBytes(
+      additionalSettings,
+      settings,
+      mediaCount
+    );
+  }
+
   maxLength() {
     return 2200;
   }

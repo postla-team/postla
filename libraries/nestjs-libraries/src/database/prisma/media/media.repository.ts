@@ -129,6 +129,8 @@ export class MediaRepository {
       select: {
         name: true,
         path: true,
+        fileSize: true,
+        status: true,
       },
     });
   }

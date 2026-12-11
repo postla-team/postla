@@ -148,7 +148,7 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
       case 'upload_size_limit':
         return t(
           'early_access_trigger_upload_size',
-          'Daha yüksek dosya başına video yükleme limiti için paketini yükseltebilirsin (Pro: 4 GB, Ultimate: 5 GB).'
+          'Daha yüksek dosya başına video yükleme limiti için paketini yükseltebilirsin (Pro: 4 GB, Ultimate: 25 GB).'
         );
       case 'storage_quota_limit':
         return t(

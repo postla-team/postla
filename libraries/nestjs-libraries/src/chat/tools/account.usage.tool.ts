@@ -6,7 +6,10 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { ByokAiService } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 import { getTierPricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
-import { formatStorageSize } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import {
+  formatStorageSize,
+  MAX_SINGLE_REQUEST_VIDEO_BYTES,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 
 @Injectable()
@@ -117,7 +120,10 @@ Call this when the user asks about remaining storage, channel slots, upload size
                 usedFormatted: formatStorageSize(storage.usedBytes),
                 maxFormatted: formatStorageSize(storage.maxBytes),
                 remainingFormatted: formatStorageSize(remainingBytes),
-                maxVideoUploadMb: tierPricing.max_upload_size_mb,
+                maxVideoUploadMb: Math.min(
+                  tierPricing.max_upload_size_mb,
+                  MAX_SINGLE_REQUEST_VIDEO_BYTES / 1024 / 1024
+                ),
                 maxImageUploadMb: tierPricing.max_image_size_mb,
                 publishedVideoRetentionDays: storage.retentionDays,
               },

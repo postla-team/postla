@@ -1,3 +1,4 @@
+import { mbToBytes } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -42,6 +43,10 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   editor = 'normal' as const;
   dto = ThreadsDto;
+  override maxVideoBytes() {
+    return mbToBytes(1024);
+  }
+
   maxLength() {
     return 500;
   }

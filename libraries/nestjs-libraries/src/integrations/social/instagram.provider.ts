@@ -1,3 +1,4 @@
+import { mbToBytes } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -67,6 +68,21 @@ export class InstagramProvider
   override maxConcurrentJob = 400;
   editor = 'normal' as const;
   dto = InstagramDto;
+  override maxVideoBytes(
+    additionalSettings: any[],
+    settings: any,
+    mediaCount: number
+  ) {
+    if (settings?.post_type === 'story') {
+      return mbToBytes(100);
+    }
+    // a single video is published as a reel, carousel items have no
+    // documented limit
+    return mediaCount > 1
+      ? super.maxVideoBytes(additionalSettings, settings, mediaCount)
+      : mbToBytes(300);
+  }
+
   maxLength() {
     return 2200;
   }

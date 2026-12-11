@@ -13,6 +13,7 @@ import {
   getSsrfSafeDispatcher,
 } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import sharp from 'sharp';
+import { MAX_SINGLE_REQUEST_VIDEO_BYTES } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { createReadStream, existsSync, readFileSync, statSync } from 'fs';
 import { resolve, sep } from 'path';
 import { Readable } from 'stream';
@@ -269,6 +270,19 @@ export abstract class SocialAbstract {
     integration: Omit<Integration, 'token' | 'refreshToken'>
   ): boolean {
     return !!auth.username && auth.username === integration.profile;
+  }
+
+  /**
+   * Largest video the channel takes. Providers with a documented figure
+   * override it, the rest stay at what a plan allowed before bigger,
+   * multipart-only files existed.
+   */
+  maxVideoBytes(
+    additionalSettings: any[],
+    settings: any,
+    mediaCount: number
+  ): number {
+    return MAX_SINGLE_REQUEST_VIDEO_BYTES;
   }
 
   /**

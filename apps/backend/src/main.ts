@@ -93,9 +93,13 @@ async function start() {
     next();
   });
 
-  app.use(['/copilot/{*splat}', '/posts'], (req: any, res: any, next: any) => {
-    json({ limit: '50mb' })(req, res, next);
-  });
+  // the last one: the part list of a large upload outgrows the default limit
+  app.use(
+    ['/copilot/{*splat}', '/posts', '/media/complete-multipart-upload'],
+    (req: any, res: any, next: any) => {
+      json({ limit: '50mb' })(req, res, next);
+    }
+  );
 
   // Meta delivers many comments in one automation webhook: the bytes are
   // kept as they came, the signature is checked over them and only then they

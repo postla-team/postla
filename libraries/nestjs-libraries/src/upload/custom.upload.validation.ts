@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { pipeline, Readable, Transform } from 'stream';
 import { IUploadProvider } from './upload.interface';
-import { MAX_GLOBAL_VIDEO_UPLOAD_BYTES } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import { MAX_SINGLE_REQUEST_VIDEO_BYTES } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeStream } = require('file-type');
 
@@ -32,7 +32,7 @@ export function getMaxSize(
   if (mimeType.startsWith('image/')) {
     return opts?.maxImageBytes ?? 50 * 1024 * 1024;
   } else if (mimeType.startsWith('video/')) {
-    return opts?.maxVideoBytes ?? MAX_GLOBAL_VIDEO_UPLOAD_BYTES;
+    return opts?.maxVideoBytes ?? MAX_SINGLE_REQUEST_VIDEO_BYTES;
   } else {
     throw new BadRequestException('Unsupported file type.');
   }

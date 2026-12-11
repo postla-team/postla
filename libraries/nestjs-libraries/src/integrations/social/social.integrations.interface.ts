@@ -233,6 +233,11 @@ export interface SocialProvider
     settings?: any,
     hasMedia?: boolean
   ) => number;
+  maxVideoBytes(
+    additionalSettings: any[],
+    settings: any,
+    mediaCount: number
+  ): number;
   checkValidity(
     posts: Array<{ path: string; thumbnail?: string; alt?: string }[]>,
     settings: any,
