@@ -513,6 +513,8 @@ export class CopilotController {
       return await memory.recall({
         resourceId: organization.id,
         threadId,
+        // without it only the newest few messages come back
+        perPage: false,
       });
     } catch (err) {
       Logger.warn(`Could not recall messages for thread ${threadId}: ${err}`);

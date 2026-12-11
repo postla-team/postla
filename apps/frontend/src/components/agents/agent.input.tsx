@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { ReactNode, useMemo, useRef, useState } from 'react';
 import {
   useCopilotChatInternal,
   useCopilotContext,
@@ -17,7 +17,11 @@ export const Input = ({
   onUpload,
   hideStopButton = false,
   onChange,
-}: InputProps & { onChange: (value: string) => void }) => {
+  attachments,
+}: InputProps & {
+  onChange: (value: string) => void;
+  attachments?: ReactNode;
+}) => {
   const context = useChatContext();
   const copilotContext = useCopilotContext();
   const t = useT();
@@ -29,8 +33,13 @@ export const Input = ({
   const handleDivClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
 
-    // If the user clicked a button or inside a button, don't focus the textarea
-    if (target.closest('button')) return;
+    // a button, the media tools and the popups they open keep their own focus
+    // (popups in a portal still bubble here, but are not inside this box)
+    if (
+      !event.currentTarget.contains(target) ||
+      target.closest('button, .editor')
+    )
+      return;
 
     // If the user clicked the textarea, do nothing (it's already focused)
     if (target.tagName === 'TEXTAREA') return;
@@ -74,6 +83,7 @@ export const Input = ({
       }`}
     >
       <div className="copilotKitInput" onClick={handleDivClick}>
+        {attachments}
         <AutoResizingTextarea
           ref={textareaRef}
           placeholder={context.labels.placeholder}
@@ -116,22 +126,24 @@ export const Input = ({
             <button
               type="button"
               onClick={handleStop}
-              title={t('agent_stop_generation_tooltip', 'Stop generation (Esc)')}
+              title={t(
+                'agent_stop_generation_tooltip',
+                'Stop generation (Esc)'
+              )}
               aria-label={t('agent_stop_generation', 'Stop')}
               data-copilotkit-in-progress={inProgress}
               data-test-id="copilot-chat-request-in-progress"
-              className="inline-flex items-center gap-[6px] px-[12px] py-[6px] rounded-[8px] bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-400 text-[12px] font-[600] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-full bg-btnText text-newBgColorInner hover:opacity-80 transition-opacity cursor-pointer"
             >
               <svg
-                width="10"
-                height="10"
+                width="12"
+                height="12"
                 viewBox="0 0 12 12"
                 fill="currentColor"
                 aria-hidden="true"
               >
                 <rect width="12" height="12" rx="2.5" />
               </svg>
-              <span>{t('agent_stop_generation', 'Stop')}</span>
             </button>
           ) : (
             <button
@@ -140,7 +152,7 @@ export const Input = ({
               onClick={send}
               data-copilotkit-in-progress={inProgress}
               data-test-id="copilot-chat-ready"
-              className="copilotKitInputControlButton"
+              className="inline-flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-full bg-btnText text-newBgColorInner hover:opacity-80 disabled:bg-newSep disabled:hover:opacity-100 disabled:cursor-default transition-opacity cursor-pointer [&>svg]:w-[20px] [&>svg]:h-[20px] [&>svg]:stroke-[2.25]"
             >
               {context.icons.sendIcon}
             </button>

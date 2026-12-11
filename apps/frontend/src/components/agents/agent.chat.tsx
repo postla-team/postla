@@ -13,17 +13,15 @@ import {
   AssistantMessage as DefaultAssistantMessage,
   AssistantMessageProps,
   CopilotChat,
-  CopilotKitCSSProperties,
   InputProps,
   UserMessageProps,
 } from '@copilotkit/react-ui';
 import { Input } from '@gitroom/frontend/components/agents/agent.input';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import {
-  CopilotKit,
-  useCopilotAction,
-  useCopilotMessagesContext,
-} from '@copilotkit/react-core';
+import { CopilotKit, useCopilotAction } from '@copilotkit/react-core';
+// the root tsconfig can't see the types of this entry, the bundler resolves it
+// @ts-ignore
+import { useAgent } from '@copilotkit/react-core/v2';
 import {
   MediaPortal,
   PropertiesContext,
@@ -31,12 +29,9 @@ import {
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import {
-  Message as CopilotMessage,
-  TextMessage,
-} from '@copilotkit/runtime-client-gql';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import dayjs from 'dayjs';
+import clsx from 'clsx';
 import {
   fromUtc,
   getTimezone,
@@ -163,19 +158,11 @@ export const AgentChat: FC = () => {
     >
       <Hooks />
       <LoadMessages id={params.id} />
-      <div
-        style={
-          {
-            '--copilot-kit-primary-color': 'var(--new-btn-text)',
-            '--copilot-kit-background-color': 'var(--new-bg-color)',
-          } as CopilotKitCSSProperties
-        }
-        className="trz agent bg-newBgColorInner flex flex-col transition-all flex-1 relative min-h-0"
-      >
+      <div className="trz agent bg-newBgColorInner flex flex-col transition-all flex-1 relative min-h-0">
         {aiStatus?.source === 'server' &&
           aiStatus.quota &&
           !aiStatus.quota.unlimited && (
-            <div className="px-[16px] py-[8px] border-b border-newBorder bg-newBgColor/80 flex flex-wrap items-center justify-between gap-[8px] text-[12px] z-[10]">
+            <div className="px-[16px] py-[8px] flex flex-wrap items-center justify-between gap-[8px] text-[12px] z-[10]">
               <div className="flex items-center gap-[8px] text-newTextColor/85">
                 <img
                   src="/icons/postla-agent-mascot.png"
@@ -206,7 +193,7 @@ export const AgentChat: FC = () => {
               <div className="flex items-center gap-[12px]">
                 <Link
                   href="/settings?tab=ai_provider"
-                  className="text-emerald-400 hover:underline font-[500]"
+                  className="text-textItemBlur hover:text-newTextColor underline underline-offset-4 transition-colors"
                 >
                   {t(
                     'agent_quota_use_own_key',
@@ -243,7 +230,10 @@ export const AgentChat: FC = () => {
         <div className="relative flex-1 w-full min-h-0">
           <div className="absolute inset-0 pb-[20px]">
             <CopilotChat
-              className="w-full h-full"
+              className={clsx(
+                'w-full h-full',
+                params.id !== 'new' && 'saved-thread'
+              )}
               labels={{
                 title: t('your_assistant', 'Köpük'),
                 placeholder: t(
@@ -304,67 +294,78 @@ const PostlaAssistantMessage: FC<AssistantMessageProps> = (props) => {
 };
 
 const LoadMessages: FC<{ id: string }> = ({ id }) => {
-  const { messages, setMessages } = useCopilotMessagesContext();
+  // the chat draws the agent's own messages, so the stored ones go in there
+  const { agent } = useAgent({ agentId: 'postiz' });
   const fetch = useFetch();
   const currentId = useRef<string | null>(null);
-  const loaded = useRef<{ id: string; messages: CopilotMessage[] } | null>(
-    null
-  );
+  const [loaded, setLoaded] = useState<{
+    id: string;
+    messages: any[];
+  } | null>(null);
+  const kept = useRef<any[]>([]);
 
   const loadMessages = useCallback(async (idToSet: string) => {
     const data = await (await fetch(`/copilot/${idToSet}/list`)).json();
-    const list = data.messages.map((p: any) => {
-      return new TextMessage({
-        content:
-          p.content.content ||
-          (p.content.parts || [])
-            .map((part: any) => (part.type === 'text' ? part.text : ''))
-            .join(''),
-        role: p.role,
-      });
-    });
+    const list = data.messages.map((p: any) => ({
+      id: p.id,
+      role: p.role,
+      // content.content only holds the text after the last tool call
+      content:
+        (p.content.parts || [])
+          .filter((part: any) => part.type === 'text')
+          .map((part: any) => part.text)
+          .join('\n\n') || p.content.content,
+    }));
 
     if (currentId.current !== idToSet) {
       return;
     }
 
-    loaded.current = { id: idToSet, messages: list };
-    setMessages(list);
+    kept.current = list;
+    setLoaded({ id: idToSet, messages: list });
   }, []);
 
   useEffect(() => {
     currentId.current = id;
+    kept.current = [];
+    setLoaded(null);
     if (id === 'new') {
-      loaded.current = { id, messages: [] };
-      setMessages([]);
+      agent.setMessages([]);
       return;
     }
-    loaded.current = null;
     loadMessages(id);
   }, [id]);
 
-  // CopilotKit resolves loadAgentState to an empty list for Mastra local agents
-  // and can clobber the messages we hold, depending on which request resolves last
+  // connecting empties the chat and replays only what the server still holds in
+  // memory, and can finish before or after the stored messages arrive. They are
+  // put back once it is over, never during it, which would double the replay
   useEffect(() => {
-    if (loaded.current?.id !== id) {
+    if (loaded?.id !== id || agent.isRunning) {
       return;
     }
 
-    if (messages.length) {
-      loaded.current.messages = messages;
+    if (agent.messages.length) {
+      kept.current = agent.messages;
       return;
     }
 
-    if (loaded.current.messages.length) {
-      setMessages(loaded.current.messages);
+    if (kept.current.length) {
+      agent.setMessages(kept.current);
     }
-  }, [messages, id]);
+  }, [
+    loaded,
+    id,
+    agent,
+    agent.messages,
+    agent.messages.length,
+    agent.isRunning,
+  ]);
 
   return null;
 };
 
 const Message: FC<UserMessageProps> = (props) => {
-  const convertContentToImagesAndVideo = useMemo(() => {
+  const { text, media } = useMemo(() => {
     const content = props.message?.content || '';
     const text =
       typeof content === 'string'
@@ -373,33 +374,49 @@ const Message: FC<UserMessageProps> = (props) => {
 
     // the message is what someone typed (a teammate's in a shared thread):
     // it stays text, only the media lines the input adds become tags
-    return text
+    let media = '';
+    const html = text
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;')
       .replace(/Video: (http.*mp4\n)/g, (match, p1) => {
-        return `<video controls class="h-[150px] w-[150px] rounded-[8px] mb-[10px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
+        return `<video controls class="max-h-[120px] max-w-full rounded-[16px]"><source src="${p1.trim()}" type="video/mp4">Your browser does not support the video tag.</video>`;
       })
       .replace(/Image: (http.*\n)/g, (match, p1) => {
-        return `<img src="${p1.trim()}" class="h-[150px] w-[150px] max-w-full border border-newBgColorInner" />`;
+        return `<img src="${p1.trim()}" class="max-h-[120px] max-w-full rounded-[16px]" />`;
       })
       .replace(/\[\-\-Media\-\-\](.*)\[\-\-Media\-\-\]/g, (match, p1) => {
-        return `<div class="flex justify-center mt-[20px]">${p1}</div>`;
+        // the attached media is shown above the bubble, not inside it
+        media += p1;
+        return '';
       })
       .replace(
         /(\[--integrations--\][\s\S]*?\[--integrations--\])/g,
         (match, p1) => {
           return ``;
         }
-      );
+      )
+      .trim();
+
+    return { text: html, media };
   }, [props.message?.content]);
   return (
-    <div
-      className="copilotKitMessage copilotKitUserMessage min-w-[300px]"
-      dangerouslySetInnerHTML={{ __html: convertContentToImagesAndVideo }}
-    />
+    <div className="flex flex-col items-end gap-[8px] w-full mt-[8px] mb-[24px]">
+      {!!media && (
+        <div
+          className="flex flex-wrap items-end justify-end gap-[8px] max-w-[80%]"
+          dangerouslySetInnerHTML={{ __html: media }}
+        />
+      )}
+      {!!text && (
+        <div
+          className="copilotKitMessage copilotKitUserMessage"
+          dangerouslySetInnerHTML={{ __html: text }}
+        />
+      )}
+    </div>
   );
 };
 const NewInput: FC<InputProps> = (props) => {
@@ -407,30 +424,31 @@ const NewInput: FC<InputProps> = (props) => {
   const [value, setValue] = useState('');
   const { properties } = useContext(PropertiesContext);
   return (
-    <>
-      <MediaPortal
-        value={value}
-        media={media}
-        setMedia={(e) => setMedia(e.target.value)}
-      />
-      <Input
-        {...props}
-        onChange={setValue}
-        onSend={(text) => {
-          const send = props.onSend(
-            text +
-              (media.length > 0
-                ? '\n[--Media--]' +
-                  media
-                    .map((m) =>
-                      hasExtension(m.path, 'mp4')
-                        ? `Video: ${m.path}`
-                        : `Image: ${m.path}`
-                    )
-                    .join('\n') +
-                  '\n[--Media--]'
-                : '') +
-              `
+    <Input
+      {...props}
+      attachments={
+        <MediaPortal
+          value={value}
+          media={media}
+          setMedia={(e) => setMedia(e.target.value)}
+        />
+      }
+      onChange={setValue}
+      onSend={(text) => {
+        const send = props.onSend(
+          text +
+            (media.length > 0
+              ? '\n[--Media--]' +
+                media
+                  .map((m) =>
+                    hasExtension(m.path, 'mp4')
+                      ? `Video: ${m.path}`
+                      : `Image: ${m.path}`
+                  )
+                  .join('\n') +
+                '\n[--Media--]'
+              : '') +
+            `
 ${
   properties.length
     ? `[--integrations--]
@@ -445,13 +463,12 @@ Use the following social media platforms: ${JSON.stringify(
 [--integrations--]`
     : ``
 }`
-          );
-          setValue('');
-          setMedia([]);
-          return send;
-        }}
-      />
-    </>
+        );
+        setValue('');
+        setMedia([]);
+        return send;
+      }}
+    />
   );
 };
 
