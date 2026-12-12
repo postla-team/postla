@@ -524,6 +524,7 @@
   "billing_monthly": "Monthly",
   "billing_yearly": "Yearly",
   "billing_20_percent_off": "20% Off",
+  "billing_card_declined_note": "If your card is declined, check with your bank that online purchases from abroad are allowed, or try another card or a virtual card.",
   "billing_features": "Features",
   "billing_channel": "channel",
   "billing_channels": "channels",
