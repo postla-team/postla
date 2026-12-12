@@ -80,6 +80,7 @@
     "@nestjs/swagger": "^11.4.7",
     "@nestjs/throttler": "^6.5.0",
     "@neynar/nodejs-sdk": "^3.137.2",
+    "@polar-sh/sdk": "^1.6.0",
     "@postiz/wallets": "^0.0.1",
     "@prisma/client": "6.5.0",
     "@sentry/nestjs": "10.56.0",

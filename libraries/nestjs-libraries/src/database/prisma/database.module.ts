@@ -21,6 +21,7 @@ import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import { RevenueCatProvider } from '@gitroom/nestjs-libraries/services/payment/providers/revenuecat.provider';
+import { PolarProvider } from '@gitroom/nestjs-libraries/services/payment/providers/polar.provider';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { AttributionProviderManager } from '@gitroom/nestjs-libraries/services/attribution/attribution.provider.manager';
 import { LeadJourneyProvider } from '@gitroom/nestjs-libraries/services/attribution/providers/leadjourney.provider';
@@ -92,6 +93,7 @@ import { ByokAiService } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
     PaymentService,
     PaymentProviderManager,
     RevenueCatProvider,
+    PolarProvider,
     AttributionService,
     AttributionProviderManager,
     LeadJourneyProvider,
