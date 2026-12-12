@@ -11,6 +11,10 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
 import { capitalize } from 'lodash';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  EARLY_ACCESS_PLAN_MAP,
+  PaidPlanTier,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
 import { useBillingFeatures } from '@gitroom/frontend/components/billing/first.billing.component';
 import { BillingHistory } from '@gitroom/frontend/components/billing/billing.history.component';
@@ -36,6 +40,20 @@ import { usePaymentAction } from '@gitroom/frontend/components/billing/use.payme
 
 type SubscriptionWithPlatform = Subscription & {
   platform?: 'web' | 'mobile';
+};
+
+// The price a plan is sold at: the early access (founder) price, shown with the
+// regular price it replaces. Plans without one (FREE) use the pricing table
+const getPlanPrice = (name: string, yearly: boolean) => {
+  const plan = EARLY_ACCESS_PLAN_MAP[name.toLowerCase() as PaidPlanTier];
+  if (!plan) {
+    return {
+      price: yearly ? pricing[name].year_price : pricing[name].month_price,
+    };
+  }
+  return yearly
+    ? { price: plan.yearlyUsd, regularPrice: plan.regularYearlyUsd }
+    : { price: plan.monthlyUsd, regularPrice: plan.regularMonthlyUsd };
 };
 
 export const Prorate: FC<{
@@ -234,6 +252,7 @@ const planButton = {
 const PlanCard: FC<{
   name: string;
   price: number;
+  regularPrice?: number;
   yearly: boolean;
   current: boolean;
   action: PlanAction;
@@ -241,8 +260,17 @@ const PlanCard: FC<{
   disabled: boolean;
   note?: React.ReactNode;
 }> = (props) => {
-  const { name, price, yearly, current, action, loading, disabled, note } =
-    props;
+  const {
+    name,
+    price,
+    regularPrice,
+    yearly,
+    current,
+    action,
+    loading,
+    disabled,
+    note,
+  } = props;
   const t = useT();
   const features = useBillingFeatures(name);
 
@@ -282,6 +310,16 @@ const PlanCard: FC<{
         )}
       </div>
       <div className="flex items-baseline gap-[6px]">
+        {!!regularPrice && (
+          <div
+            className={clsx(
+              'text-[18px] line-through',
+              current ? 'text-white/60' : 'text-textItemBlur'
+            )}
+          >
+            ${regularPrice}
+          </div>
+        )}
         <div className="text-[40px] leading-[48px] font-[600] tracking-tight">
           ${price}
         </div>
@@ -693,10 +731,7 @@ export const MainBillingComponent: FC<{
         }
         if (url) {
           await track(TrackEnum.InitiateCheckout, {
-            value:
-              pricing[billing][
-                monthlyOrYearly === 'on' ? 'year_price' : 'month_price'
-              ],
+            value: getPlanPrice(billing, monthlyOrYearly === 'on').price,
             currency: 'USD',
           });
           window.location.href = url;
@@ -906,9 +941,7 @@ export const MainBillingComponent: FC<{
             <PlanCard
               key={name}
               name={name}
-              price={
-                yearly ? pricing[name].year_price : pricing[name].month_price
-              }
+              {...getPlanPrice(name, yearly)}
               yearly={yearly}
               current={currentPackage === name}
               action={{
