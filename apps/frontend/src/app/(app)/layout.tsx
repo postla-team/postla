@@ -19,6 +19,7 @@ import { LinkedInPixelComponent } from '@gitroom/frontend/components/layout/link
 import { GoogleTagManagerComponent } from '@gitroom/frontend/components/layout/gtm.component';
 import { cookies, headers } from 'next/headers';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
+import { isBillingEnabledServerSide } from '@gitroom/helpers/utils/is.billing.enabled.server.side';
 import {
   cookieName,
   fallbackLng,
@@ -70,7 +71,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           plontoKey={process.env.NEXT_PUBLIC_POLOTNO!}
           stripeClient={process.env.STRIPE_PUBLISHABLE_KEY!}
           isChatBase={!!process.env.CHATBASE_TOKEN}
-          billingEnabled={!!process.env.STRIPE_PUBLISHABLE_KEY}
+          billingEnabled={isBillingEnabledServerSide()}
           discordUrl={process.env.NEXT_PUBLIC_DISCORD_SUPPORT!}
           frontEndUrl={process.env.FRONTEND_URL?.replace(/\/+$/, '')!}
           isGeneral={!!process.env.IS_GENERAL}
