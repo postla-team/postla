@@ -11,6 +11,7 @@ interface EmailNotifications {
   sendSuccessEmails: boolean;
   sendFailureEmails: boolean;
   sendStreakEmails: boolean;
+  sendSpecialDayEmails: boolean;
 }
 
 export const useEmailNotifications = () => {
@@ -40,6 +41,7 @@ const EmailNotificationsComponent = () => {
     sendSuccessEmails: true,
     sendFailureEmails: true,
     sendStreakEmails: true,
+    sendSpecialDayEmails: true,
   });
 
   // Keep a ref to always have the latest state
@@ -92,6 +94,13 @@ const EmailNotificationsComponent = () => {
   const handleStreakEmailsChange = useCallback(
     (value: 'on' | 'off') => {
       updateSetting('sendStreakEmails', value === 'on');
+    },
+    [updateSetting]
+  );
+
+  const handleSpecialDayEmailsChange = useCallback(
+    (value: 'on' | 'off') => {
+      updateSetting('sendSpecialDayEmails', value === 'on');
     },
     [updateSetting]
   );
@@ -162,6 +171,24 @@ const EmailNotificationsComponent = () => {
         <Slider
           value={localSettings.sendStreakEmails ? 'on' : 'off'}
           onChange={handleStreakEmailsChange}
+          fill={true}
+        />
+      </div>
+      <div className="flex items-center justify-between">
+        <div className="flex flex-col">
+          <div className="text-[14px]">
+            {t('special_day_emails', 'Special Day Emails')}
+          </div>
+          <div className="text-[12px] text-customColor18">
+            {t(
+              'special_day_emails_description',
+              'Receive an email on the day of your special days and the special days of your country'
+            )}
+          </div>
+        </div>
+        <Slider
+          value={localSettings.sendSpecialDayEmails ? 'on' : 'off'}
+          onChange={handleSpecialDayEmailsChange}
           fill={true}
         />
       </div>

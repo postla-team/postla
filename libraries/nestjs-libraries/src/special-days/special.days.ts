@@ -124,3 +124,80 @@ export const expandCustomSpecialDays = (
     }
     return days;
   });
+
+// English names for the daily e-mail, the interface names live in the locale
+// files and the data test checks that the two stay equal
+export const specialDayEmailNames: Record<string, string> = {
+  christmas: 'Christmas',
+  new_years_eve: "New Year's Eve",
+  new_year: "New Year's Day",
+  valentines_day: "Valentine's Day",
+  womens_day: "International Women's Day",
+  eid_al_fitr: 'Eid al-Fitr',
+  easter: 'Easter',
+  children_day: "National Sovereignty and Children's Day",
+  labour_day: 'Labour and Solidarity Day',
+  mothers_day: "Mother's Day",
+  eid_al_adha: 'Eid al-Adha',
+  youth_sports_day: 'Commemoration of Atatürk, Youth and Sports Day',
+  memorial_day: 'Memorial Day',
+  fathers_day: "Father's Day",
+  independence_day: 'Independence Day',
+  victory_day: 'Victory Day',
+  republic_day: 'Republic Day',
+  halloween: 'Halloween',
+  teachers_day: "Teachers' Day",
+  thanksgiving: 'Thanksgiving',
+  black_friday: 'Black Friday',
+  cyber_monday: 'Cyber Monday',
+};
+
+// the names of the days that fall on date (YYYY-MM-DD): the organization's
+// own days first, then the days of its saved country. No saved country, or
+// "off", gives no built-in day: the server does not know the interface language
+export const getSpecialDayNamesOn = (
+  date: string,
+  savedCountries: string[],
+  custom: CustomSpecialDayEntry[]
+): string[] => {
+  const year = Number(date.slice(0, 4));
+  const days = [
+    ...expandCustomSpecialDays(custom, year, year),
+    ...getSpecialDaysForCountries(
+      resolveSpecialDayCountries(savedCountries, undefined)
+    ),
+  ].filter((day) => day.date === date);
+
+  return [
+    ...new Set(days.map((day) => day.name ?? specialDayEmailNames[day.key])),
+  ];
+};
+
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+
+// an organization's own day names are typed by its members and go into the
+// mail of the other members: escaped in the body, no line breaks in the subject
+export const buildSpecialDayEmail = (names: string[], calendarUrl: string) => {
+  const body =
+    names.length === 1
+      ? `<p>Today is <b>${escapeHtml(names[0])}</b>. A good day to schedule a post.</p>`
+      : `<p>Today is:</p><ul>${names
+          .map((name) => `<li><b>${escapeHtml(name)}</b></li>`)
+          .join('')}</ul><p>A good day to schedule a post.</p>`;
+
+  return {
+    subject: `Today: ${names
+      .map((name) => name.replace(/\p{Cc}+/gu, ' '))
+      .join(', ')}`,
+    html: `${body}<p><a href="${escapeHtml(calendarUrl)}">Open your calendar</a></p>`,
+  };
+};

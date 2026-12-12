@@ -5,11 +5,14 @@ import {
   CustomSpecialDayEntry,
   SPECIAL_DAY_COUNTRIES,
   SpecialDay,
+  buildSpecialDayEmail,
   daysUntil,
   expandCustomSpecialDays,
+  getSpecialDayNamesOn,
   getSpecialDaysForCountries,
   getUpcomingSpecialDay,
   resolveSpecialDayCountries,
+  specialDayEmailNames,
   specialDays,
 } from './special.days';
 
@@ -232,5 +235,84 @@ describe('expandCustomSpecialDays', () => {
     expect(
       getUpcomingSpecialDay([...own, ...builtIn], '2026-12-24')?.day.key
     ).toBe('custom:a1');
+  });
+});
+
+describe('specialDayEmailNames', () => {
+  it('equals the English interface name of every key', () => {
+    const en = readLocale('en');
+    for (const key of new Set(specialDays.map((day) => day.key))) {
+      expect(specialDayEmailNames[key], key).toBe(en[`special_day_${key}`]);
+    }
+  });
+});
+
+describe('getSpecialDayNamesOn', () => {
+  const custom: CustomSpecialDayEntry[] = [
+    { id: 'a', name: 'Launch week', date: '2026-12-25', repeatYearly: false },
+    { id: 'b', name: 'Our birthday', date: '2020-05-09', repeatYearly: true },
+  ];
+
+  it('lists the organization days and then the country days on the date', () => {
+    expect(getSpecialDayNamesOn('2026-12-25', ['US'], custom)).toEqual([
+      'Launch week',
+      'Christmas',
+    ]);
+  });
+
+  it('matches a repeating day in a later year', () => {
+    expect(getSpecialDayNamesOn('2027-05-09', [], custom)).toEqual([
+      'Our birthday',
+    ]);
+  });
+
+  it('gives no built-in day without a saved country or when turned off', () => {
+    expect(getSpecialDayNamesOn('2026-12-25', [], [])).toEqual([]);
+    expect(getSpecialDayNamesOn('2026-12-25', ['NONE'], [])).toEqual([]);
+  });
+
+  it('writes a name once when both lists have it', () => {
+    const same: CustomSpecialDayEntry[] = [
+      { id: 'c', name: 'Christmas', date: '2026-12-25', repeatYearly: false },
+    ];
+    expect(getSpecialDayNamesOn('2026-12-25', ['US'], same)).toEqual([
+      'Christmas',
+    ]);
+  });
+
+  it('gives nothing on a date without a day', () => {
+    expect(getSpecialDayNamesOn('2026-12-26', ['US', 'TR'], custom)).toEqual(
+      []
+    );
+  });
+});
+
+describe('buildSpecialDayEmail', () => {
+  const url = 'https://app.example.test/launches';
+
+  it('names a single day in the subject and the body', () => {
+    const mail = buildSpecialDayEmail(["Mother's Day"], url);
+    expect(mail.subject).toBe("Today: Mother's Day");
+    expect(mail.html).toContain('<b>Mother&#39;s Day</b>');
+    expect(mail.html).toContain(`<a href="${url}">`);
+  });
+
+  it('lists several days in one mail', () => {
+    const mail = buildSpecialDayEmail(['Launch week', 'Christmas'], url);
+    expect(mail.subject).toBe('Today: Launch week, Christmas');
+    expect(mail.html).toContain(
+      '<li><b>Launch week</b></li><li><b>Christmas</b></li>'
+    );
+  });
+
+  it('escapes HTML in a name', () => {
+    const mail = buildSpecialDayEmail(['<img src=x onerror=alert(1)> & co'], url);
+    expect(mail.html).not.toContain('<img');
+    expect(mail.html).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; co');
+  });
+
+  it('keeps line breaks out of the subject', () => {
+    const mail = buildSpecialDayEmail(['A\r\nBcc: x@example.test'], url);
+    expect(mail.subject).toBe('Today: A Bcc: x@example.test');
   });
 });

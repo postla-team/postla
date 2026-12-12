@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { CustomSpecialDayService } from '@gitroom/nestjs-libraries/database/prisma/custom-special-days/custom.special.day.service';
 
 @Injectable()
 @Activity()
 export class EmailActivity {
   constructor(
     private _emailService: EmailService,
-    private _organizationService: OrganizationService
+    private _organizationService: OrganizationService,
+    private _customSpecialDayService: CustomSpecialDayService
   ) {}
 
   @ActivityMethod()
@@ -34,5 +36,10 @@ export class EmailActivity {
   @ActivityMethod()
   async getLastPublishDate(organizationId: string) {
     return this._organizationService.getLastPublishDate(organizationId);
+  }
+
+  @ActivityMethod()
+  async sendSpecialDayEmails({ cursor }: { cursor?: string }) {
+    return this._customSpecialDayService.sendDailyEmails(cursor);
   }
 }

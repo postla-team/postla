@@ -1,6 +1,7 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { CustomSpecialDayDto } from '@gitroom/nestjs-libraries/dtos/special-days/custom.special.day.dto';
+import { SPECIAL_DAY_COUNTRY_NONE } from '@gitroom/nestjs-libraries/special-days/special.days';
 
 const customSpecialDaySelect = {
   id: true,
@@ -12,7 +13,8 @@ const customSpecialDaySelect = {
 @Injectable()
 export class CustomSpecialDayRepository {
   constructor(
-    private _customSpecialDay: PrismaRepository<'customSpecialDay'>
+    private _customSpecialDay: PrismaRepository<'customSpecialDay'>,
+    private _organization: PrismaRepository<'organization'>
   ) {}
 
   getCustomSpecialDaysByOrgId(orgId: string) {
@@ -49,5 +51,44 @@ export class CustomSpecialDayRepository {
       data: { deletedAt: new Date() },
     });
     return { id };
+  }
+
+  // the organizations that can have a special day today (a saved country that
+  // is not turned off, or an own day), a page at a time for the daily e-mail
+  getSpecialDayEmailPage(cursor?: string) {
+    return this._organization.model.organization.findMany({
+      where: {
+        deletedAt: null,
+        ...(cursor ? { id: { gt: cursor } } : {}),
+        OR: [
+          {
+            AND: [
+              { specialDayCountries: { isEmpty: false } },
+              {
+                NOT: {
+                  specialDayCountries: { has: SPECIAL_DAY_COUNTRY_NONE },
+                },
+              },
+            ],
+          },
+          { customSpecialDays: { some: { deletedAt: null } } },
+        ],
+      },
+      select: {
+        id: true,
+        specialDayCountries: true,
+        customSpecialDays: {
+          where: { deletedAt: null },
+          select: customSpecialDaySelect,
+        },
+        users: {
+          select: {
+            user: { select: { email: true, sendSpecialDayEmails: true } },
+          },
+        },
+      },
+      orderBy: { id: 'asc' },
+      take: 100,
+    });
   }
 }
