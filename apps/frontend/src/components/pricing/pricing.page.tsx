@@ -56,7 +56,7 @@ export const PricingPage: FC<{
   embedded = false,
 }) => {
   const t = useT();
-  const { language } = useVariables();
+  const { language, billingEnabled, frontEndUrl } = useVariables();
   const [period, setPeriod] = useState<BillingPeriod>('monthly');
   const [currency, setCurrency] = useState<'USD' | 'TRY'>(
     language === 'tr' ? 'TRY' : 'USD'
@@ -110,6 +110,14 @@ export const PricingPage: FC<{
     });
   };
 
+  // With billing on a plan opens the billing page, a visitor signs up first and
+  // is sent back there. Without billing a plan joins the early access waitlist
+  const billingHref = isAuthenticated
+    ? '/billing'
+    : frontEndUrl
+    ? `/auth?returnUrl=${encodeURIComponent(`${frontEndUrl}/billing`)}`
+    : '/auth';
+
   const content = (
     <div
       className={clsx(
@@ -130,10 +138,15 @@ export const PricingPage: FC<{
           )}
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur max-w-[640px]">
-          {t(
-            'pricing_subheadline',
-            "Beta sürecinde Postla'yı ücretsiz deneyimle. Ödeme sistemi açıldığında ömür boyu %40 Kurucu Üye indirimiyle geçmek istediğin paketi şimdiden seç."
-          )}
+          {billingEnabled
+            ? t(
+                'pricing_subheadline_billing',
+                "Postla'yı ücretsiz dene, hazır olduğunda ömür boyu %40 Kurucu Üye indirimiyle istediğin pakete geç."
+              )
+            : t(
+                'pricing_subheadline',
+                "Beta sürecinde Postla'yı ücretsiz deneyimle. Ödeme sistemi açıldığında ömür boyu %40 Kurucu Üye indirimiyle geçmek istediğin paketi şimdiden seç."
+              )}
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-[12px] mt-[6px]">
@@ -198,6 +211,12 @@ export const PricingPage: FC<{
             period === 'monthly'
               ? formatPrice(plan.regularMonthlyUsd, plan.regularMonthlyTry)
               : formatPrice(plan.regularYearlyUsd, plan.regularYearlyTry);
+          const ctaClassName = clsx(
+            'w-full h-[44px] rounded-[10px] text-[13.5px] font-[700] flex items-center justify-center transition-colors cursor-pointer',
+            plan.popular
+              ? 'bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E]'
+              : 'bg-[#0F3D36] hover:bg-[#134E45] border border-[#14B8A6]/40 text-[#5EEAD4]'
+          );
 
           return (
             <div
@@ -269,18 +288,24 @@ export const PricingPage: FC<{
                 </ul>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleJoinEarlyAccess(plan.id)}
-                className={clsx(
-                  'w-full h-[44px] rounded-[10px] text-[13.5px] font-[700] flex items-center justify-center transition-colors cursor-pointer',
-                  plan.popular
-                    ? 'bg-[#14B8A6] hover:bg-[#2DD4BF] text-[#042F2E]'
-                    : 'bg-[#0F3D36] hover:bg-[#134E45] border border-[#14B8A6]/40 text-[#5EEAD4]'
-                )}
-              >
-                {t('pricing_pro_cta', 'Erken Erişime Katıl (%40 İndirim)')}
-              </button>
+              {billingEnabled ? (
+                <Link href={billingHref} className={ctaClassName}>
+                  {currentTier === plan.id.toUpperCase()
+                    ? t(
+                        'pricing_cta_current_plan',
+                        'Mevcut Plan · Faturalamayı Yönet'
+                      )
+                    : t('pricing_cta_choose_plan', 'Planı Seç (%40 İndirim)')}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleJoinEarlyAccess(plan.id)}
+                  className={ctaClassName}
+                >
+                  {t('pricing_pro_cta', 'Erken Erişime Katıl (%40 İndirim)')}
+                </button>
+              )}
             </div>
           );
         })}
