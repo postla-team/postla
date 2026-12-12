@@ -711,55 +711,69 @@ export class MediaService {
       const tier = await this.resolveOrgTier(orgId);
       const retentionDays = getTierPricing(tier).media_retention_days;
       const cutoffDate = dayjs().subtract(retentionDays, 'day').toDate();
-      const candidates = await this._mediaRepository.findCleanupCandidateVideos(
-        orgId,
-        cutoffDate,
-        batchPerOrg
-      );
 
-      for (const media of candidates) {
-        scanned++;
-        const posts = await this._mediaRepository.getReferencingPostsForMedia(
-          orgId,
-          media.path,
-          media.name
-        );
+      // Videos we keep stay in the list, so the next page has to start after
+      // them. Deleted ones drop out of it on their own
+      let kept = 0;
+      let found = 0;
 
-        // Safety gate: never delete unused media-library videos or media referenced
-        // by active/failed/recurring posts.
-        if (posts.length === 0) {
-          continue;
+      do {
+        const candidates =
+          await this._mediaRepository.findCleanupCandidateVideos(
+            orgId,
+            cutoffDate,
+            batchPerOrg,
+            kept
+          );
+        found = candidates.length;
+        const deletedBefore = deleted;
+
+        for (const media of candidates) {
+          scanned++;
+          const posts = await this._mediaRepository.getReferencingPostsForMedia(
+            orgId,
+            media.path,
+            media.name
+          );
+
+          // Safety gate: never delete unused media-library videos or media
+          // referenced by active/failed/recurring posts.
+          if (posts.length === 0) {
+            continue;
+          }
+          if (
+            posts.some(
+              (p) =>
+                p.state === 'QUEUE' ||
+                p.state === 'DRAFT' ||
+                p.state === 'ERROR' ||
+                p.intervalInDays !== null
+            )
+          ) {
+            continue;
+          }
+
+          const publishedPosts = posts.filter((p) => p.state === 'PUBLISHED');
+          if (publishedPosts.length === 0) {
+            continue;
+          }
+
+          const latestPublishedMs = Math.max(
+            ...publishedPosts.map((p) =>
+              (p.publishedAt || p.publishDate).getTime()
+            )
+          );
+          if (latestPublishedMs >= cutoffDate.getTime()) {
+            continue;
+          }
+
+          await this.deleteMedia(orgId, media.id);
+          deleted++;
+          freedBytes += Number(media.fileSize || 0);
         }
-        if (
-          posts.some(
-            (p) =>
-              p.state === 'QUEUE' ||
-              p.state === 'DRAFT' ||
-              p.state === 'ERROR' ||
-              p.intervalInDays !== null
-          )
-        ) {
-          continue;
-        }
 
-        const publishedPosts = posts.filter((p) => p.state === 'PUBLISHED');
-        if (publishedPosts.length === 0) {
-          continue;
-        }
-
-        const latestPublishedMs = Math.max(
-          ...publishedPosts.map((p) =>
-            (p.publishedAt || p.publishDate).getTime()
-          )
-        );
-        if (latestPublishedMs >= cutoffDate.getTime()) {
-          continue;
-        }
-
-        await this.deleteMedia(orgId, media.id);
-        deleted++;
-        freedBytes += Number(media.fileSize || 0);
-      }
+        kept += candidates.length - (deleted - deletedBefore);
+      } while (batchPerOrg > 0 && found === batchPerOrg);
     }
 
     this.logger.log(

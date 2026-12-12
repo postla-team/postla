@@ -138,7 +138,7 @@ export const pricing: PricingInterface = {
     max_upload_size_mb: 4096,
     max_image_size_mb: 50,
     max_storage_mb: 204800,
-    media_retention_days: 180,
+    media_retention_days: 120,
     ai_messages_per_month: 1000,
   },
   ULTIMATE: {
@@ -165,7 +165,7 @@ export const pricing: PricingInterface = {
     max_upload_size_mb: 25600,
     max_image_size_mb: 50,
     max_storage_mb: 512000,
-    media_retention_days: 365,
+    media_retention_days: 180,
     ai_messages_per_month: 3000,
   },
 };
