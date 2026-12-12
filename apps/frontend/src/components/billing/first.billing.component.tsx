@@ -405,10 +405,6 @@ export const useBillingFeatures = (tier: string) => {
         defaultValue: 'AI auto-complete',
       });
       list.push({ key: 'billing_ai_copilots', defaultValue: 'AI copilots' });
-      list.push({
-        key: 'billing_ai_autocomplete',
-        defaultValue: 'AI Autocomplete',
-      });
     }
     list.push({
       key: 'billing_advanced_picture_editor',
@@ -454,6 +450,13 @@ export const useBillingFeatures = (tier: string) => {
         key: 'billing_media_storage',
         defaultValue: 'media library storage',
         prefix: formatStorageSize(mbToBytes(currentPricing.max_storage_mb)),
+      });
+    }
+    if (currentPricing?.media_retention_days) {
+      list.push({
+        key: 'billing_media_retention',
+        defaultValue: 'days retention for published videos',
+        prefix: currentPricing.media_retention_days,
       });
     }
     return list;

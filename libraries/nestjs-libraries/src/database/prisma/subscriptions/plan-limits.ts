@@ -146,7 +146,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     features: [
       '45 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
-      'Dosya başına 4 GB video yükleme · 200 GB depolama (180 gün)',
+      'Dosya başına 4 GB video yükleme · 200 GB depolama (120 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'Kanal ve gönderi analitiği',
       'MCP (Claude & AI ajan) bağlantısı',
@@ -172,7 +172,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     features: [
       '150 bağlı sosyal medya kanalı',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
-      'Dosya başına 25 GB video yükleme · 500 GB depolama (365 gün)',
+      'Dosya başına 25 GB video yükleme · 500 GB depolama (180 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
       'Gelişmiş analitik ve müşteri grupları',
       'MCP (Claude & AI ajan) bağlantısı',
