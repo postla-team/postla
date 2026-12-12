@@ -303,6 +303,7 @@ export class UsersRepository {
         sendSuccessEmails: true,
         sendFailureEmails: true,
         sendStreakEmails: true,
+        sendSpecialDayEmails: true,
       },
     });
   }
@@ -316,6 +317,7 @@ export class UsersRepository {
         sendSuccessEmails: body.sendSuccessEmails,
         sendFailureEmails: body.sendFailureEmails,
         sendStreakEmails: body.sendStreakEmails,
+        sendSpecialDayEmails: body.sendSpecialDayEmails,
       },
     });
   }
