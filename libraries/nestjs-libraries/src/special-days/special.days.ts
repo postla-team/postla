@@ -168,7 +168,9 @@ export const getSpecialDayNamesOn = (
     ),
   ].filter((day) => day.date === date);
 
-  return [...new Set(days.map((day) => day.name ?? specialDayEmailNames[day.key]))];
+  return [
+    ...new Set(days.map((day) => day.name ?? specialDayEmailNames[day.key])),
+  ];
 };
 
 const HTML_ESCAPES: Record<string, string> = {
