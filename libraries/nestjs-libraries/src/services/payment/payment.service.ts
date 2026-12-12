@@ -30,8 +30,11 @@ export class PaymentService {
     return this._paymentProviderManager.getDefaultProvider(platform).provider;
   }
 
+  // Name stored on admin granted subscriptions: always the first registered
+  // provider, the *_PAYMENT_PROVIDER preference only picks where new checkouts go
   getDefaultProviderName(platform: PaymentPlatform) {
-    return this._paymentProviderManager.getDefaultProvider(platform).name;
+    return this._paymentProviderManager.getDefaultProvider(platform, false)
+      .name;
   }
 
   // Subscription row + the platform (web / mobile) of the provider that owns it,

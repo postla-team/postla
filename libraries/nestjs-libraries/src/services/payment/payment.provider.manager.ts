@@ -32,11 +32,24 @@ export class PaymentProviderManager {
     }));
   }
 
-  // First registered provider of a platform is the one new subscriptions use
-  getDefaultProvider(platform: PaymentPlatform) {
-    const found = this.getProviders().find(
+  // New subscriptions use the provider named by WEB_PAYMENT_PROVIDER (web) or
+  // MOBILE_PAYMENT_PROVIDER (mobile), otherwise the first registered provider of the platform
+  getDefaultProvider(platform: PaymentPlatform, usePreference = true) {
+    const preferred = usePreference
+      ? process.env[`${platform.toUpperCase()}_PAYMENT_PROVIDER`] || ''
+      : '';
+    const providers = this.getProviders().filter(
       (p) => p.provider.platform === platform
     );
+    const found = providers.find((p) => p.name === preferred) || providers[0];
+
+    if (preferred && found?.name !== preferred) {
+      console.warn(
+        `${platform.toUpperCase()}_PAYMENT_PROVIDER "${preferred}" is not a ${platform} provider, using ${
+          found?.name
+        }`
+      );
+    }
 
     if (!found) {
       throw new Error(`No payment provider registered for ${platform}`);

@@ -176,9 +176,6 @@ export class BillingController {
   @Get('/portal')
   @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
   async modifyPayment(@GetOrgFromRequest() org: Organization) {
-    if (!org.paymentId?.startsWith('cus_')) {
-      throw new HttpException('No Stripe customer for this organization', 400);
-    }
     const { url } = await (await this.provider(org)).portalLink(org.id);
     return {
       portal: url,
@@ -209,9 +206,6 @@ export class BillingController {
     @GetUserFromRequest() user: User,
     @Body() body: BillingCancelDto
   ) {
-    if (!org.paymentId?.startsWith('cus_')) {
-      throw new HttpException('No Stripe subscription to cancel', 400);
-    }
     console.log('billing_cancel_requested', { organization_id: org.id });
     const result = await (
       await this.provider(org)

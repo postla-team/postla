@@ -578,6 +578,9 @@ export class StripeService extends PaymentProviderAbstract {
   async setToCancel(organizationId: string, cancel?: boolean) {
     const id = makeId(10);
     const org = await this._organizationService.getOrgById(organizationId);
+    if (!org?.paymentId?.startsWith('cus_')) {
+      throw new BadRequestException('No Stripe subscription to cancel');
+    }
     const customer = await this.createOrGetCustomer(org!);
     const subscriptions = await this.getLiveSubscriptions(customer);
 
