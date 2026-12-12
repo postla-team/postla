@@ -524,6 +524,7 @@
   "billing_monthly": "Aylık",
   "billing_yearly": "Yıllık",
   "billing_20_percent_off": "%20 İndirim",
+  "billing_card_declined_note": "Kartınız reddedilirse bankanızdan yurt dışı e-ticaret işlemlerine izin verildiğini kontrol edin ya da başka bir kart veya sanal kart deneyin.",
   "billing_features": "Özellikler",
   "billing_channel": "kanal",
   "billing_channels": "kanallar",

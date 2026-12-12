@@ -967,6 +967,14 @@ export const MainBillingComponent: FC<{
           );
         })}
       </div>
+      {!subscription?.id && (
+        <div className="text-[13px] text-textItemBlur">
+          {t(
+            'billing_card_declined_note',
+            'If your card is declined, check with your bank that online purchases from abroad are allowed, or try another card or a virtual card.'
+          )}
+        </div>
+      )}
       {!!subscription?.id && (
         <BillingCycle
           tier={sub?.subscriptionTier || subscription.subscriptionTier}
