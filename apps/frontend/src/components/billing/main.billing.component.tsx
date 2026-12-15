@@ -12,7 +12,11 @@ import clsx from 'clsx';
 import { capitalize } from 'lodash';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import {
+  calculateMetaAddonPricing,
   EARLY_ACCESS_PLAN_MAP,
+  META_ADDON_MAX_QUANTITY,
+  META_ADDON_MIN_QUANTITY,
+  META_ADDON_PRESET_QUANTITIES,
   PaidPlanTier,
 } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { FAQComponent } from '@gitroom/frontend/components/billing/faq.component';
@@ -230,6 +234,260 @@ const BillingCycle: FC<{
             </div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+};
+
+type MetaAddonsResponse = {
+  tier: string;
+  baseLimit: number;
+  extraMetaChannels: number;
+  totalLimit: number;
+  used: number;
+  available: { monthly: boolean; yearly: boolean; mode: 'units' | 'seats' };
+};
+
+const MetaChannelAddons: FC<{
+  yearly: boolean;
+  hasPaidSubscription: boolean;
+}> = ({ yearly, hasPaidSubscription }) => {
+  const t = useT();
+  const fetch = useFetch();
+  const toast = useToaster();
+  const { mutate } = useSWRConfig();
+  const [buying, setBuying] = useState(false);
+
+  const { data } = useSWR<MetaAddonsResponse>(
+    '/billing/meta-addons',
+    async () => {
+      const response = await fetch('/billing/meta-addons');
+      if (!response.ok) {
+        throw new Error('Failed to load Meta channel add-ons');
+      }
+      return response.json();
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    }
+  );
+
+  const existingExtra = data?.extraMetaChannels || 0;
+  const [quantity, setQuantity] = useState<number>(5);
+  useEffect(() => {
+    if (existingExtra > 0) {
+      setQuantity(existingExtra);
+    }
+  }, [existingExtra]);
+
+  const period = yearly ? 'YEARLY' : 'MONTHLY';
+  const isConfigured = yearly
+    ? Boolean(data?.available?.yearly)
+    : Boolean(data?.available?.monthly);
+  const pricingSummary = useMemo(
+    () => calculateMetaAddonPricing(quantity, yearly),
+    [quantity, yearly]
+  );
+
+  const updateQty = (next: number) => {
+    const safe = Math.min(
+      META_ADDON_MAX_QUANTITY,
+      Math.max(META_ADDON_MIN_QUANTITY, Math.floor(next || 1))
+    );
+    setQuantity(safe);
+  };
+
+  const buyOrUpdateAddon = useCallback(async () => {
+    if (!hasPaidSubscription) {
+      toast.show(
+        t(
+          'billing_meta_addon_need_plan',
+          'Subscribe to a paid plan first to add extra Instagram/Facebook/YouTube slots.'
+        ),
+        'warning'
+      );
+      return;
+    }
+
+    setBuying(true);
+    try {
+      const response = await fetch('/billing/meta-addon', {
+        method: 'POST',
+        body: JSON.stringify({
+          quantity: pricingSummary.quantity,
+          period,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.show(
+          payload?.message || 'Could not start add-on checkout.',
+          'warning'
+        );
+        return;
+      }
+      if (payload?.updated) {
+        mutate('/billing/meta-addons');
+        mutate('/user/self');
+        toast.show(
+          t(
+            'billing_meta_addon_success',
+            'Your extra Instagram, Facebook & YouTube channel slots have been activated.'
+          ),
+          'success'
+        );
+        return;
+      }
+      if (payload?.url) {
+        window.location.href = payload.url;
+        return;
+      }
+      toast.show('Could not start add-on checkout.', 'warning');
+    } catch {
+      toast.show('Could not start add-on checkout.', 'warning');
+    } finally {
+      setBuying(false);
+    }
+  }, [hasPaidSubscription, pricingSummary.quantity, period]);
+
+  const periodSuffix = yearly
+    ? t('year_short', '/ yr')
+    : t('month_short', '/ mo');
+  const unchanged =
+    hasPaidSubscription &&
+    existingExtra > 0 &&
+    existingExtra === pricingSummary.quantity;
+
+  return (
+    <div className="flex flex-col gap-[16px] rounded-[12px] border border-newTableBorder bg-newBgColorInner shadow-previewShadow px-[24px] py-[20px] mobile:p-[16px]">
+      <div className="flex items-start justify-between gap-[16px] mobile:flex-col">
+        <div className="flex flex-col gap-[4px]">
+          <div className="text-[16px] font-[600]">
+            {t('billing_meta_addon_title', 'Extra Instagram, Facebook & YouTube Channels')}
+          </div>
+          <div className="text-[14px] text-textItemBlur">
+            {t(
+              'billing_meta_addon_desc',
+              'Need more Instagram, Facebook, or YouTube accounts? Choose any quantity from 1 to 100 with automatic volume discounts.'
+            )}
+          </div>
+        </div>
+        {hasPaidSubscription && typeof data?.totalLimit === 'number' && (
+          <div className="rounded-[8px] border border-newTableBorder px-[14px] py-[8px] text-[13px] font-[500] shrink-0">
+            {t(
+              'billing_meta_addon_usage',
+              'Current quota: {{used}} / {{total}} (Plan: {{base}} + Add-on: {{extra}})',
+              {
+                used: data.used,
+                total: data.totalLimit,
+                base: data.baseLimit,
+                extra: data.extraMetaChannels,
+              }
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-[16px] rounded-[10px] border border-newTableBorder px-[20px] py-[16px] mobile:flex-col mobile:items-stretch">
+        <div className="flex flex-col gap-[10px]">
+          <div className="flex items-center gap-[10px] flex-wrap">
+            <div className="flex items-center rounded-[8px] border border-newTableBorder bg-newBgColor overflow-hidden">
+              <button
+                type="button"
+                onClick={() => updateQty(pricingSummary.quantity - 1)}
+                disabled={pricingSummary.quantity <= META_ADDON_MIN_QUANTITY}
+                className="w-[36px] h-[38px] flex items-center justify-center text-[18px] font-[600] hover:bg-boxFocused disabled:opacity-40 cursor-pointer"
+                aria-label="Decrease quantity"
+              >
+                -
+              </button>
+              <input
+                type="number"
+                min={META_ADDON_MIN_QUANTITY}
+                max={META_ADDON_MAX_QUANTITY}
+                value={pricingSummary.quantity}
+                onChange={(e) => updateQty(Number(e.target.value))}
+                className="w-[64px] h-[38px] bg-transparent text-center text-[15px] font-[600] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => updateQty(pricingSummary.quantity + 1)}
+                disabled={pricingSummary.quantity >= META_ADDON_MAX_QUANTITY}
+                className="w-[36px] h-[38px] flex items-center justify-center text-[18px] font-[600] hover:bg-boxFocused disabled:opacity-40 cursor-pointer"
+                aria-label="Increase quantity"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="flex items-center gap-[6px]">
+              {META_ADDON_PRESET_QUANTITIES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => updateQty(preset)}
+                  className={clsx(
+                    'h-[34px] px-[12px] rounded-[8px] border text-[13px] font-[600] transition-colors cursor-pointer',
+                    pricingSummary.quantity === preset
+                      ? 'border-btnPrimary bg-btnPrimary/15 text-newTextColor'
+                      : 'border-newTableBorder text-textItemBlur hover:text-newTextColor'
+                  )}
+                >
+                  +{preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="text-[12px] text-textItemBlur">
+            {yearly
+              ? t(
+                  'billing_meta_addon_tiers_yearly',
+                  'Volume rates: 1–4: $30/ch · 5–14: $25/ch · 15+: $20/ch'
+                )
+              : t(
+                  'billing_meta_addon_tiers_monthly',
+                  'Volume rates: 1–4: $3/ch · 5–14: $2.50/ch · 15+: $2/ch'
+                )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-[16px] mobile:justify-between">
+          <div className="text-end mobile:text-start">
+            <div className="text-[20px] font-[700]">
+              ${pricingSummary.totalUsd}{' '}
+              <span className="text-[13px] font-[400] text-textItemBlur">
+                {periodSuffix}
+              </span>
+            </div>
+            <div className="text-[12px] text-textItemBlur">
+              ${pricingSummary.unitPriceUsd} /{' '}
+              {t('billing_meta_addon_per_channel', 'channel')}
+            </div>
+          </div>
+
+          <Button
+            disabled={buying || !isConfigured || unchanged}
+            onClick={buyOrUpdateAddon}
+            className="shrink-0 min-w-[140px]"
+          >
+            {buying ? (
+              <ReactLoading
+                type="spin"
+                color="currentColor"
+                width={16}
+                height={16}
+              />
+            ) : !isConfigured ? (
+              t('billing_meta_addon_not_configured', 'Coming soon')
+            ) : existingExtra > 0 ? (
+              t('billing_meta_addon_update', 'Update Slots')
+            ) : (
+              t('billing_meta_addon_buy', 'Add Slots')
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -499,6 +757,36 @@ export const MainBillingComponent: FC<{
       setFinishTrial(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (queryParams.get('addon') !== 'success') {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        await fetch('/billing/sync', {
+          method: 'POST',
+          body: JSON.stringify({ provider: 'polar' }),
+        });
+      } catch {
+        // ignore transient sync error; UI revalidates below
+      }
+      if (cancelled) return;
+      mutate('/billing/meta-addons');
+      mutate('/user/self');
+      toast.show(
+        t(
+          'billing_meta_addon_success',
+          'Your extra Instagram & Facebook channel slots have been activated.'
+        ),
+        'success'
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [queryParams]);
 
   const [subscription, setSubscription] = useState<
     SubscriptionWithPlatform | undefined
@@ -929,6 +1217,20 @@ export const MainBillingComponent: FC<{
           </div>
         </div>
       )}
+      <div className="flex flex-col gap-[4px] rounded-[12px] border border-newTableBorder bg-newBgColorInner px-[16px] py-[12px] text-[13px]">
+        <div className="font-[600]">
+          {t(
+            'billing_meta_limit_notice_title',
+            'Notice on Instagram, Facebook & YouTube account limits'
+          )}
+        </div>
+        <div className="text-textItemBlur">
+          {t(
+            'billing_meta_limit_notice_body',
+            'The account limits that currently apply to Instagram, Facebook and YouTube channels are temporary. These limits will be lifted once the business registration is completed and the required platform approvals are obtained (YouTube API review, and Instagram and Facebook API access). The date depends on the outcome of these approval processes and will be announced on this site.'
+          )}
+        </div>
+      </div>
       <div
         className={clsx(
           'grid gap-[16px] tablet:grid-cols-2 mobile:!grid-cols-1',
@@ -981,6 +1283,10 @@ export const MainBillingComponent: FC<{
           canceled={!!subscription.cancelAt}
         />
       )}
+      <MetaChannelAddons
+        yearly={yearly}
+        hasPaidSubscription={!!subscription?.id}
+      />
       {!!subscription?.id &&
         (!!user?.hasStripeCustomer ||
           (isGeneral &&

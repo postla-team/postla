@@ -36,6 +36,11 @@ import {
   EncryptionService,
   integrationEncryptedFields,
 } from '@gitroom/nestjs-libraries/services/encryption.service';
+import {
+  extractZernioAccountId,
+  isZernioToken,
+  zernioClient,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 dayjs.extend(utc);
 
@@ -594,7 +599,21 @@ export class IntegrationService {
       org,
       id
     );
+    const decrypted = existing ? await this.decryptTokens(existing) : null;
     const result = await this._integrationRepository.deleteChannel(org, id);
+    if (isZernioToken(decrypted?.token)) {
+      try {
+        await zernioClient.deleteAccount(
+          extractZernioAccountId(decrypted.token),
+          true
+        );
+      } catch (err) {
+        console.warn(
+          `Failed to delete Zernio account for integration ${id}:`,
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
     if (existing?.picture) {
       await this.removeOrphanHostedPicture(existing.picture, id);
     }

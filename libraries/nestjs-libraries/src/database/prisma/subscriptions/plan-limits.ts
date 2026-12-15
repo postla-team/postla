@@ -2,8 +2,56 @@ export type PaidPlanTier = 'standard' | 'team' | 'pro' | 'ultimate';
 export type BillingPeriod = 'monthly' | 'yearly';
 export type SelectedWaitlistPlan = `${PaidPlanTier}_${BillingPeriod}`;
 
+export const META_CHANNEL_PROVIDERS = [
+  'instagram',
+  'instagram-standalone',
+  'facebook',
+  'youtube',
+] as const;
+
+export const isMetaChannelProvider = (identifier: string): boolean =>
+  (META_CHANNEL_PROVIDERS as readonly string[]).includes(identifier);
+
+export const META_ADDON_MIN_QUANTITY = 1;
+export const META_ADDON_MAX_QUANTITY = 100;
+export const META_ADDON_PRESET_QUANTITIES = [1, 5, 15, 30] as const;
+
+export interface MetaAddonTierConfig {
+  min: number;
+  max: number | null;
+  monthlyUsd: number;
+  yearlyUsd: number;
+}
+
+export const META_ADDON_TIERS: readonly MetaAddonTierConfig[] = [
+  { min: 1, max: 4, monthlyUsd: 3, yearlyUsd: 30 },
+  { min: 5, max: 14, monthlyUsd: 2.5, yearlyUsd: 25 },
+  { min: 15, max: null, monthlyUsd: 2, yearlyUsd: 20 },
+] as const;
+
+export const calculateMetaAddonPricing = (
+  rawQuantity: number,
+  yearly: boolean
+): { quantity: number; unitPriceUsd: number; totalUsd: number } => {
+  const quantity = Math.min(
+    META_ADDON_MAX_QUANTITY,
+    Math.max(META_ADDON_MIN_QUANTITY, Math.floor(rawQuantity || 1))
+  );
+  const tier =
+    META_ADDON_TIERS.find(
+      (t) => quantity >= t.min && (t.max === null || quantity <= t.max)
+    ) || META_ADDON_TIERS[0];
+  const unitPriceUsd = yearly ? tier.yearlyUsd : tier.monthlyUsd;
+  return {
+    quantity,
+    unitPriceUsd,
+    totalUsd: Number((quantity * unitPriceUsd).toFixed(2)),
+  };
+};
+
 export const FREE_PLAN_LIMITS = {
   maxChannels: 3,
+  maxMetaChannels: 0,
   maxPostsPerMonth: 15,
   maxActiveQueuePosts: 5,
   maxScheduleDaysAhead: 7,
@@ -67,6 +115,7 @@ export interface EarlyAccessPlanConfig {
   name: string;
   subtitle: string;
   channels: number;
+  metaChannels: number;
   popular: boolean;
   regularMonthlyUsd: number;
   regularMonthlyTry: number;
@@ -85,6 +134,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     name: 'Standard',
     subtitle: 'Bireysel içerik üreticileri için.',
     channels: 7,
+    metaChannels: 2,
     popular: false,
     regularMonthlyUsd: 10,
     regularMonthlyTry: 500,
@@ -96,6 +146,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 3000,
     features: [
       '7 bağlı sosyal medya kanalı',
+      'En fazla 2 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
       'Sınırsız aylık ve ileri tarihli zamanlama',
       'Dosya başına 2 GB video yükleme · 25 GB depolama (60 gün)',
       'MCP (Claude & AI ajan) bağlantısı',
@@ -109,6 +160,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     name: 'Team',
     subtitle: 'Küçük işletmeler ve markalar için.',
     channels: 15,
+    metaChannels: 3,
     popular: false,
     regularMonthlyUsd: 20,
     regularMonthlyTry: 1000,
@@ -120,6 +172,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 6000,
     features: [
       '15 bağlı sosyal medya kanalı',
+      'En fazla 3 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 2 GB video yükleme · 75 GB depolama (90 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
@@ -134,6 +187,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     name: 'Pro',
     subtitle: 'Büyüyen ekipler ve çoklu kanallar için.',
     channels: 45,
+    metaChannels: 5,
     popular: true,
     regularMonthlyUsd: 30,
     regularMonthlyTry: 1500,
@@ -145,6 +199,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 9000,
     features: [
       '45 bağlı sosyal medya kanalı',
+      'En fazla 5 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 4 GB video yükleme · 200 GB depolama (180 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
@@ -160,6 +215,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     name: 'Ultimate',
     subtitle: 'Ajanslar ve yüksek hacimli ekipler için.',
     channels: 150,
+    metaChannels: 10,
     popular: false,
     regularMonthlyUsd: 60,
     regularMonthlyTry: 3000,
@@ -171,6 +227,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 18000,
     features: [
       '150 bağlı sosyal medya kanalı',
+      'En fazla 10 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 25 GB video yükleme · 500 GB depolama (365 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',

@@ -21,6 +21,20 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
+import {
+  ZERNIO_ERROR_PREFIX,
+  isZernioProviderActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAuthenticate,
+  zernioCheckPostStatus,
+  zernioGenerateAuthUrl,
+  zernioMapMediaItems,
+  zernioPollUntilPublished,
+  zernioPostAnalytics,
+  zernioPublishPost,
+  zernioRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 @Rules(
   [
@@ -313,6 +327,10 @@ export class TiktokBusinessProvider
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refreshToken)) {
+      return zernioRefreshToken(this.identifier, 'TikTok', refreshToken);
+    }
+
     const response = await (
       await fetch(`${this.baseUrl}/tt_user/oauth2/refresh_token/`, {
         method: 'POST',
@@ -362,6 +380,10 @@ export class TiktokBusinessProvider
   }
 
   async generateAuthUrl() {
+    if (isZernioProviderActive(this.identifier)) {
+      return zernioGenerateAuthUrl(this.identifier, 'tiktok');
+    }
+
     const state = makeSecureId(16);
 
     return {
@@ -383,6 +405,13 @@ export class TiktokBusinessProvider
     codeVerifier: string;
     refresh?: string;
   }) {
+    if (
+      params.code?.startsWith(ZERNIO_ERROR_PREFIX) ||
+      isZernioToken(params.code)
+    ) {
+      return zernioAuthenticate('TikTok', params.code);
+    }
+
     // A redirect without an auth_code (consent declined or TikTok-side error)
     // otherwise reaches the token endpoint and fails as 40002 "Please provide
     // the auth_code", which hides the real cause in the logs.
@@ -454,6 +483,18 @@ export class TiktokBusinessProvider
     pendingData: { publishId: string },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio && (pendingData as any)?.zernioPostId) {
+      const username = integration.profile?.replace(/^@/, '');
+      return zernioCheckPostStatus({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'tiktok',
+        pendingData,
+        fallbackUrl: username
+          ? `https://www.tiktok.com/@${username}`
+          : 'https://www.tiktok.com/',
+      });
+    }
+
     let body: string;
     let post: any;
     try {
@@ -715,6 +756,49 @@ export class TiktokBusinessProvider
     integration: Integration
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    if (isZernioToken(accessToken)) {
+      const settings = firstPost.settings;
+      const username = integration.profile?.replace(/^@/, '');
+      const fallbackUrl = username
+        ? `https://www.tiktok.com/@${username}`
+        : 'https://www.tiktok.com/';
+
+      const commercialContentType = settings?.brand_content_toggle
+        ? 'brand_content'
+        : settings?.brand_organic_toggle
+        ? 'brand_organic'
+        : 'none';
+
+      const platformSpecificData: Record<string, any> = {
+        draft: settings?.content_posting_method === 'UPLOAD',
+        ...(settings?.privacy_level
+          ? { privacyLevel: settings.privacy_level }
+          : {}),
+        allowComment: Boolean(settings?.comment),
+        allowDuet: Boolean(settings?.duet),
+        allowStitch: Boolean(settings?.stitch),
+        ...(settings?.autoAddMusic === 'yes' ? { autoAddMusic: true } : {}),
+        commercialContentType,
+        ...(settings?.brand_content_toggle ? { brandPartnerPromote: true } : {}),
+        ...(settings?.brand_organic_toggle
+          ? { isBrandOrganicPost: true }
+          : {}),
+        contentPreviewConfirmed: true,
+        expressConsentGiven: true,
+      };
+
+      return zernioPublishPost({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'tiktok',
+        accessToken,
+        postId: firstPost.id,
+        content: firstPost.message || settings?.title || '',
+        mediaItems: zernioMapMediaItems(firstPost.media),
+        platformSpecificData,
+        fallbackUrl,
+      });
+    }
+
     const isPhoto = !hasExtension(firstPost?.media?.[0]?.path, 'mp4');
 
     const body = isPhoto
@@ -796,6 +880,18 @@ export class TiktokBusinessProvider
       integration
     );
 
+    if (isZernioToken(accessToken)) {
+      const username = integration.profile?.replace(/^@/, '');
+      return zernioPollUntilPublished({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'tiktok',
+        initialResponse: response,
+        fallbackUrl: username
+          ? `https://www.tiktok.com/@${username}`
+          : 'https://www.tiktok.com/',
+      });
+    }
+
     const started = Date.now();
 
     for (const _ of Array(27).keys()) {
@@ -850,6 +946,10 @@ export class TiktokBusinessProvider
     ],
   })
   async musicSearch(accessToken: string, data: { genre?: string }, id: string) {
+    if (isZernioToken(accessToken)) {
+      return [];
+    }
+
     const music = await (
       await this.fetch(
         `${
@@ -916,6 +1016,10 @@ export class TiktokBusinessProvider
     ],
   })
   async locationSearch(accessToken: string, data: { q: string }, id: string) {
+    if (isZernioToken(accessToken)) {
+      return [];
+    }
+
     if (!data?.q) {
       return [];
     }
@@ -1032,6 +1136,10 @@ export class TiktokBusinessProvider
     accessToken: string,
     date: number
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioAnalytics(accessToken, date, 0);
+    }
+
     const today = dayjs().format('YYYY-MM-DD');
 
     try {
@@ -1279,6 +1387,10 @@ export class TiktokBusinessProvider
     postId: string,
     fromDate: number
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioPostAnalytics(accessToken, postId);
+    }
+
     const today = dayjs().format('YYYY-MM-DD');
 
     try {

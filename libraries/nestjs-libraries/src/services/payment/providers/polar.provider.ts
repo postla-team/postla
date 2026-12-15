@@ -11,6 +11,10 @@ import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/s
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
+import {
+  META_ADDON_MAX_QUANTITY,
+  META_ADDON_MIN_QUANTITY,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 
 import { POLAR_PROVIDER } from '@gitroom/nestjs-libraries/services/payment/payment.providers';
 
@@ -85,8 +89,130 @@ export class PolarProvider extends PaymentProviderAbstract {
       return undefined;
     }
 
-    const [billing, period] = key.split('_');
+    const parts = key.split('_');
+    if (parts.length !== 2) {
+      return undefined;
+    }
+
+    const [billing, period] = parts;
+    if (
+      !['STANDARD', 'TEAM', 'PRO', 'ULTIMATE'].includes(billing) ||
+      !['MONTHLY', 'YEARLY'].includes(period)
+    ) {
+      return undefined;
+    }
+
     return { billing: billing as Billing, period: period as Period };
+  }
+
+  private isMetaAddonProductId(productId: string): boolean {
+    const products = this.productIds();
+    const key = Object.keys(products).find((p) => products[p] === productId);
+    return key === 'META_ADDON_MONTHLY' || key === 'META_ADDON_YEARLY';
+  }
+
+  override getAvailableMetaAddons(): {
+    monthly: boolean;
+    yearly: boolean;
+    mode: 'units' | 'seats';
+  } {
+    const products = this.productIds();
+    return {
+      monthly: Boolean(products['META_ADDON_MONTHLY']),
+      yearly: Boolean(products['META_ADDON_YEARLY']),
+      mode: 'units',
+    };
+  }
+
+  override async purchaseMetaAddon(
+    organizationId: string,
+    userId: string,
+    rawQuantity: number,
+    period: 'MONTHLY' | 'YEARLY'
+  ): Promise<{
+    url?: string;
+    updated?: boolean;
+    extraMetaChannels?: number;
+  }> {
+    const quantity = Math.floor(rawQuantity);
+    if (
+      !Number.isFinite(quantity) ||
+      quantity < META_ADDON_MIN_QUANTITY ||
+      quantity > META_ADDON_MAX_QUANTITY
+    ) {
+      throw new HttpException(
+        `Extra channel quantity must be between ${META_ADDON_MIN_QUANTITY} and ${META_ADDON_MAX_QUANTITY}.`,
+        400
+      );
+    }
+
+    const existing =
+      await this._subscriptionService.getSubscriptionByOrganizationId(
+        organizationId
+      );
+    const live = await this.getLiveSubscriptions(organizationId).catch(
+      () => [] as models.Subscription[]
+    );
+    const livePlan = this.findPlanSubscription(live);
+    const hasPaidPlan =
+      !!livePlan ||
+      (!!existing && (existing.subscriptionTier as string) !== 'FREE');
+    if (!hasPaidPlan) {
+      throw new HttpException(
+        'Please subscribe to a paid plan first before adding extra Instagram/Facebook/YouTube channels.',
+        400
+      );
+    }
+
+    const productId = this.productIds()[`META_ADDON_${period}`];
+    if (!productId) {
+      throw new HttpException(
+        'Extra Instagram/Facebook/YouTube channel add-on is not configured yet.',
+        400
+      );
+    }
+
+    const existingAddon = live.find((subscription) =>
+      this.isMetaAddonProductId(subscription.product_id)
+    );
+    if (existingAddon) {
+      if (existingAddon.product_id === productId) {
+        try {
+          await this.client().subscriptions.update(existingAddon.id, {
+            units: quantity,
+            proration_behavior: 'invoice',
+          });
+          await this.syncSubscription(organizationId);
+          return { updated: true, extraMetaChannels: quantity };
+        } catch (err) {
+          console.error('polar_meta_addon_update_failed', {
+            organization_id: organizationId,
+            error: (err as Error)?.message,
+          });
+          return this.portalLink(organizationId);
+        }
+      }
+      return this.portalLink(organizationId);
+    }
+
+    const checkout = await this.client().checkouts.create({
+      products: [productId],
+      units: quantity,
+      min_units: META_ADDON_MIN_QUANTITY,
+      max_units: META_ADDON_MAX_QUANTITY,
+      external_customer_id: organizationId,
+      success_url: `${process.env['FRONTEND_URL']}/billing?addon=success&check={CHECKOUT_ID}`,
+      return_url: `${process.env['FRONTEND_URL']}/billing?cancel=true`,
+      metadata: {
+        organizationId,
+        userId,
+        type: 'meta_addon',
+        quantity,
+        period,
+      },
+    });
+
+    return { url: checkout.url };
   }
 
   validateWebhook(
@@ -180,6 +306,12 @@ export class PolarProvider extends PaymentProviderAbstract {
     }
 
     const { billing, period } = this.parseProductId(active.product_id)!;
+    const extraMetaChannels = live.reduce((sum, subscription) => {
+      if (!this.isMetaAddonProductId(subscription.product_id)) {
+        return sum;
+      }
+      return sum + Math.max(0, Number(subscription.units ?? subscription.seats ?? 1));
+    }, 0);
 
     await this._subscriptionService.createOrUpdateSubscriptionByOrg(
       active.status === 'trialing',
@@ -190,6 +322,10 @@ export class PolarProvider extends PaymentProviderAbstract {
       billing,
       period,
       this.cancelAt(active)
+    );
+    await this._subscriptionService.updateExtraMetaChannels(
+      organizationId,
+      extraMetaChannels
     );
 
     return { active: true };

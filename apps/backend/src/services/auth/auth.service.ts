@@ -429,10 +429,27 @@ export class AuthService {
       { expiresIn: '20m' }
     );
 
+    const resetUrl = `${process.env.FRONTEND_URL}/auth/forgot/${resetValues}`;
     await this._emailService.sendEmailSync(
       user.email,
-      'Reset your password',
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`
+      'Postla — Şifre Sıfırlama',
+      `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #111827;">
+        <h2 style="margin: 0 0 12px; font-size: 20px; color: #0f172a;">Postla Şifre Sıfırlama</h2>
+        <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #334155;">
+          Hesabınız için şifre sıfırlama talebinde bulundunuz. Yeni şifrenizi belirlemek için aşağıdaki butona tıklayın:
+        </p>
+        <p style="margin: 0 0 20px;">
+          <a href="${resetUrl}" style="display: inline-block; padding: 12px 22px; background-color: #10b981; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+            Şifremi Sıfırla
+          </a>
+        </p>
+        <p style="margin: 0 0 10px; font-size: 12px; color: #64748b;">
+          Bu bağlantı güvenlik nedeniyle <strong>20 dakika</strong> sonra geçerliliğini yitirir. Bu talebi siz yapmadıysanız bu e-postayı görmezden gelebilirsiniz.
+        </p>
+        <p style="margin: 0; font-size: 12px; color: #94a3b8; word-break: break-all;">
+          Buton çalışmazsa bağlantıyı tarayıcınıza yapıştırın: <a href="${resetUrl}" style="color: #0d9488;">${resetUrl}</a>
+        </p>
+      </div>`
     );
   }
 

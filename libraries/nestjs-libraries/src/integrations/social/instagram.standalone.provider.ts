@@ -3,16 +3,41 @@ import {
   AutomationComment,
   AutomationEvent,
   AutomationWebhookRequest,
+  PendingCheckResponse,
   PostDetails,
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
+import { timer } from '@gitroom/helpers/utils/timer';
+import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import dayjs from 'dayjs';
 import {
+  BadBody,
+  Disconnect,
+  NotEnoughScopes,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  ZERNIO_ERROR_PREFIX,
+  ZernioApiError,
+  ZernioInstagramPlatformData,
+  ZernioMediaItem,
+  extractZernioAccountId,
+  extractZernioScopes,
+  formatZernioToken,
+  isZernioInstagramActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAutomationDm,
+  zernioAutomationReply,
+  zernioClient,
+  zernioCommentExists,
+  zernioEnsureAutomationWebhook,
+  zernioGrantedScopes,
+  zernioPostAnalytics,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 import { InstagramDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/instagram.dto';
 import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
 import { META_GRAPH_API_VERSION } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
@@ -109,6 +134,32 @@ export class InstagramStandaloneProvider
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refresh_token)) {
+      const accountId = extractZernioAccountId(refresh_token);
+      const account = await zernioClient.getAccount(accountId);
+      if (!account || account.isActive === false || account.needsReconnection) {
+        throw new Disconnect(
+          this.identifier,
+          JSON.stringify(account || {}),
+          Buffer.from('{}'),
+          'Instagram account needs reconnection'
+        );
+      }
+
+      const cleanUsername = (account.username || '').replace(/^@/, '');
+      const scopes = extractZernioScopes(account, this.identifier);
+      return {
+        id: account.platformUserId || account._id,
+        name: account.displayName || cleanUsername || 'Instagram',
+        accessToken: formatZernioToken(account._id),
+        refreshToken: formatZernioToken(account._id),
+        expiresIn: 365 * 24 * 60 * 60,
+        picture: account.profilePicture || '',
+        username: cleanUsername,
+        ...(scopes.length ? { scopes } : {}),
+      };
+    }
+
     const { access_token } = await (
       await fetch(
         `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${refresh_token}`
@@ -138,6 +189,22 @@ export class InstagramStandaloneProvider
   }
 
   async generateAuthUrl() {
+    if (isZernioInstagramActive()) {
+      const state = makeSecureId(6);
+      const codeVerifier = makeSecureId(10);
+      const frontendBase = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+      const redirectUrl = `${frontendBase}/integrations/social/instagram-standalone?state=${state}`;
+      const { authUrl } = await zernioClient.getConnectUrl(
+        'instagram',
+        redirectUrl
+      );
+      return {
+        url: authUrl,
+        codeVerifier,
+        state,
+      };
+    }
+
     const state = makeSecureId(6);
     return {
       url:
@@ -162,6 +229,34 @@ export class InstagramStandaloneProvider
     codeVerifier: string;
     refresh: string;
   }) {
+    if (params.code?.startsWith(ZERNIO_ERROR_PREFIX)) {
+      const reason =
+        params.code.slice(ZERNIO_ERROR_PREFIX.length) ||
+        'Instagram connection failed';
+      throw new NotEnoughScopes(`Instagram connection failed: ${reason}`);
+    }
+
+    if (isZernioToken(params.code)) {
+      const accountId = extractZernioAccountId(params.code);
+      const account = await zernioClient.getAccount(accountId);
+      if (!account || account.isActive === false) {
+        throw new NotEnoughScopes('Connected Instagram account is not active');
+      }
+
+      const cleanUsername = (account.username || '').replace(/^@/, '');
+      const scopes = extractZernioScopes(account, this.identifier);
+      return {
+        id: account.platformUserId || account._id,
+        name: account.displayName || cleanUsername || 'Instagram',
+        accessToken: formatZernioToken(account._id),
+        refreshToken: formatZernioToken(account._id),
+        expiresIn: 365 * 24 * 60 * 60,
+        picture: account.profilePicture || '',
+        username: cleanUsername,
+        ...(scopes.length ? { scopes } : {}),
+      };
+    }
+
     const formData = new FormData();
     formData.append('client_id', process.env.INSTAGRAM_APP_ID!);
     formData.append('client_secret', process.env.INSTAGRAM_APP_SECRET!);
@@ -252,6 +347,164 @@ export class InstagramStandaloneProvider
     };
   }
 
+  private normalizeMediaUrl(url: string): string {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    const base = (
+      process.env.MAIN_URL ||
+      process.env.FRONTEND_URL ||
+      ''
+    ).replace(/\/$/, '');
+    return `${base}${url.startsWith('/') ? url : `/${url}`}`;
+  }
+
+  private getZernioFallbackUrl(integration: Integration): string {
+    const username = integration.profile?.replace(/^@/, '');
+    return username
+      ? `https://www.instagram.com/${username}/`
+      : 'https://www.instagram.com/';
+  }
+
+  private async publishViaZernio(
+    accessToken: string,
+    postDetails: PostDetails<InstagramDto>[],
+    integration: Integration
+  ): Promise<PostResponse[]> {
+    const accountId = extractZernioAccountId(accessToken);
+    const [post] = postDetails;
+
+    const mediaItems: ZernioMediaItem[] = (post.media || []).map((m) => {
+      const url = this.normalizeMediaUrl(m.path);
+      const isVideo = hasExtension(url, 'mp4') || hasExtension(url, 'mov');
+      return {
+        type: isVideo ? 'video' : 'image',
+        url,
+        ...(m.alt && !isVideo ? { altText: m.alt } : {}),
+        ...(m.thumbnail && isVideo
+          ? { thumbnail: this.normalizeMediaUrl(m.thumbnail) }
+          : {}),
+      };
+    });
+
+    const platformSpecificData: ZernioInstagramPlatformData = {};
+    if (post.settings?.post_type === 'story') {
+      platformSpecificData.contentType = 'story';
+    } else {
+      if (typeof post.settings?.share_to_feed === 'boolean') {
+        platformSpecificData.shareToFeed = post.settings.share_to_feed;
+      }
+      if (
+        Array.isArray(post.settings?.collaborators) &&
+        post.settings.collaborators.length
+      ) {
+        const collaborators = post.settings.collaborators
+          .map((c) => c?.label?.trim().replace(/^@/, ''))
+          .filter(Boolean)
+          .slice(0, 3);
+        if (collaborators.length) {
+          platformSpecificData.collaborators = collaborators;
+        }
+      }
+      if (this.assetBoolean(post.settings?.is_trial_reel)) {
+        platformSpecificData.trialParams = {
+          graduationStrategy: post.settings.graduation_strategy || 'MANUAL',
+        };
+      }
+    }
+
+    const { status, data, rawBody } = await zernioClient.createPost(
+      {
+        content: post.message || '',
+        mediaItems,
+        platforms: [
+          {
+            platform: 'instagram',
+            accountId,
+            ...(Object.keys(platformSpecificData).length
+              ? { platformSpecificData }
+              : {}),
+          },
+        ],
+        publishNow: true,
+      },
+      `postla-${post.id}`
+    );
+
+    if (
+      (status === 403 && data?.code === 'ACCOUNT_DISCONNECTED') ||
+      (status === 404 && data?.code === 'account_not_found')
+    ) {
+      throw new Disconnect(
+        this.identifier,
+        rawBody,
+        Buffer.from('{}'),
+        data?.error || 'Instagram account disconnected, please reconnect'
+      );
+    }
+
+    if (status >= 400) {
+      throw new BadBody(
+        this.identifier,
+        rawBody,
+        Buffer.from('{}'),
+        data?.error ||
+          data?.message ||
+          `Zernio Instagram publish failed (HTTP ${status})`
+      );
+    }
+
+    const igResult =
+      data?.post?.platforms?.find((p) => p.platform === 'instagram') ||
+      data?.post?.platforms?.[0];
+    const fallbackUrl = this.getZernioFallbackUrl(integration);
+
+    if (
+      igResult?.status === 'published' ||
+      data?.post?.status === 'published'
+    ) {
+      return [
+        {
+          id: post.id,
+          postId: igResult?.platformPostId || data?.post?._id || '',
+          releaseURL: igResult?.platformPostUrl || fallbackUrl,
+          status: 'published',
+        },
+      ];
+    }
+
+    if (
+      data?.post?._id &&
+      (igResult?.status === 'pending' ||
+        data?.post?.status === 'scheduled' ||
+        data?.post?.status === 'publishing')
+    ) {
+      return [
+        {
+          id: post.id,
+          postId: '',
+          releaseURL: '',
+          status: 'pending',
+          pendingData: {
+            zernio: true,
+            zernioPostId: data.post._id,
+            accountId,
+          },
+        },
+      ];
+    }
+
+    throw new BadBody(
+      this.identifier,
+      rawBody,
+      Buffer.from('{}'),
+      igResult?.errorMessage ||
+        data?.error ||
+        data?.message ||
+        'Instagram publish failed'
+    );
+  }
+
   async post(
     id: string,
     accessToken: string,
@@ -259,6 +512,49 @@ export class InstagramStandaloneProvider
     integration: Integration,
     progress?: (response: PostResponse) => Promise<unknown> | unknown
   ): Promise<PostResponse[]> {
+    if (isZernioToken(accessToken)) {
+      const res = await this.publishViaZernio(
+        accessToken,
+        postDetails,
+        integration
+      );
+      if (res[0].status === 'published') {
+        await progress?.(res[0]);
+        return res;
+      }
+
+      if (res[0].status === 'pending' && res[0].pendingData) {
+        let pendingData = res[0].pendingData;
+        for (let i = 0; i < 12; i++) {
+          await timer(5000);
+          const check = await this.checkPostStatus(
+            accessToken,
+            pendingData,
+            integration
+          );
+          if (check.status === 'completed') {
+            const published: PostResponse = {
+              id: res[0].id,
+              postId: check.postId,
+              releaseURL: check.releaseURL,
+              status: 'published',
+            };
+            await progress?.(published);
+            return [published];
+          }
+          pendingData = check.pendingData;
+        }
+        throw new BadBody(
+          this.identifier,
+          '{}',
+          Buffer.from('{}'),
+          'Instagram post is still processing via Zernio'
+        );
+      }
+
+      return res;
+    }
+
     return instagramProvider.post(
       id,
       accessToken,
@@ -275,6 +571,10 @@ export class InstagramStandaloneProvider
     postDetails: PostDetails<InstagramDto>[],
     integration: Integration
   ): Promise<PostResponse[]> {
+    if (isZernioToken(accessToken)) {
+      return this.publishViaZernio(accessToken, postDetails, integration);
+    }
+
     return instagramProvider.postPending(
       id,
       accessToken,
@@ -289,7 +589,54 @@ export class InstagramStandaloneProvider
     accessToken: string,
     pendingData: any,
     integration: Integration
-  ) {
+  ): Promise<PendingCheckResponse> {
+    if (pendingData?.zernio && pendingData?.zernioPostId) {
+      const { status, data, rawBody } = await zernioClient.getPost(
+        pendingData.zernioPostId
+      );
+      if (status >= 400) {
+        throw new BadBody(
+          this.identifier,
+          rawBody,
+          Buffer.from('{}'),
+          data?.error ||
+            data?.message ||
+            'Failed to check Zernio Instagram post status'
+        );
+      }
+
+      const igResult =
+        data?.post?.platforms?.find((p) => p.platform === 'instagram') ||
+        data?.post?.platforms?.[0];
+
+      if (
+        igResult?.status === 'published' ||
+        data?.post?.status === 'published'
+      ) {
+        return {
+          status: 'completed',
+          postId: igResult?.platformPostId || pendingData.zernioPostId,
+          releaseURL:
+            igResult?.platformPostUrl ||
+            this.getZernioFallbackUrl(integration),
+        };
+      }
+
+      if (igResult?.status === 'failed' || data?.post?.status === 'failed') {
+        throw new BadBody(
+          this.identifier,
+          rawBody,
+          Buffer.from('{}'),
+          igResult?.errorMessage ||
+            data?.error ||
+            data?.message ||
+            'Instagram publishing failed'
+        );
+      }
+
+      return { status: 'pending', pendingData };
+    }
+
     return instagramProvider.checkPostStatus(
       accessToken,
       pendingData,
@@ -301,7 +648,11 @@ export class InstagramStandaloneProvider
     accessToken: string,
     pendingData: any,
     integration: Integration
-  ) {
+  ): Promise<PendingCheckResponse> {
+    if (pendingData?.zernio) {
+      return this.checkPostStatus(accessToken, pendingData, integration);
+    }
+
     return instagramProvider.finalizePost(
       accessToken,
       pendingData,
@@ -317,6 +668,46 @@ export class InstagramStandaloneProvider
     postDetails: PostDetails<InstagramDto>[],
     integration: Integration
   ): Promise<PostResponse[]> {
+    if (isZernioToken(accessToken)) {
+      const accountId = extractZernioAccountId(accessToken);
+      const [commentPost] = postDetails;
+      try {
+        const { commentId } = await zernioClient.createComment(
+          postId,
+          accountId,
+          commentPost.message,
+          `postla-comment-${commentPost.id}`
+        );
+        return [
+          {
+            id: commentPost.id,
+            postId: commentId || '',
+            releaseURL: this.getZernioFallbackUrl(integration),
+            status: 'published',
+          },
+        ];
+      } catch (err) {
+        if (
+          err instanceof ZernioApiError &&
+          err.status === 403 &&
+          err.code === 'ACCOUNT_DISCONNECTED'
+        ) {
+          throw new Disconnect(
+            this.identifier,
+            err.rawBody,
+            Buffer.from('{}'),
+            err.message
+          );
+        }
+        throw new BadBody(
+          this.identifier,
+          err instanceof ZernioApiError ? err.rawBody : '{}',
+          Buffer.from('{}'),
+          err instanceof Error ? err.message : 'Instagram comment failed'
+        );
+      }
+    }
+
     return instagramProvider.comment(
       id,
       postId,
@@ -333,6 +724,10 @@ export class InstagramStandaloneProvider
   }
 
   async analytics(id: string, accessToken: string, date: number, offset = 0) {
+    if (isZernioToken(accessToken)) {
+      return zernioAnalytics(accessToken, date, offset);
+    }
+
     return instagramProvider.analytics(
       id,
       accessToken,
@@ -349,6 +744,10 @@ export class InstagramStandaloneProvider
     date: number,
     integration?: Integration
   ) {
+    if (isZernioToken(accessToken)) {
+      return zernioPostAnalytics(accessToken, postId);
+    }
+
     return instagramProvider.postAnalytics(
       integrationId,
       accessToken,
@@ -357,6 +756,14 @@ export class InstagramStandaloneProvider
       integration,
       'graph.instagram.com'
     );
+  }
+
+  async grantedScopes(integration: Integration) {
+    if (isZernioToken(integration.token)) {
+      return zernioGrantedScopes(integration.token, this.identifier);
+    }
+
+    return [];
   }
 
   async automationVerification(request: AutomationWebhookRequest) {
@@ -371,6 +778,11 @@ export class InstagramStandaloneProvider
   }
 
   async subscribeToAutomations(integration: Integration) {
+    if (isZernioToken(integration.token)) {
+      await zernioEnsureAutomationWebhook();
+      return;
+    }
+
     return instagramProvider.subscribeToAutomations(
       integration,
       'graph.instagram.com',
@@ -383,6 +795,10 @@ export class InstagramStandaloneProvider
     integration: Integration,
     comment: AutomationComment
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioCommentExists(integration.token, comment);
+    }
+
     return instagramProvider.automationCommentExists(
       integration,
       comment,
@@ -403,6 +819,10 @@ export class InstagramStandaloneProvider
     comment: AutomationComment,
     message: string
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationReply(integration.token, comment, message);
+    }
+
     return instagramProvider.automationReply(
       integration,
       comment,
@@ -424,6 +844,10 @@ export class InstagramStandaloneProvider
     comment: AutomationComment,
     message: string
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationDm(integration.token, comment, message);
+    }
+
     return instagramProvider.automationDm(
       integration,
       comment,

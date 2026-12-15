@@ -23,7 +23,10 @@ import { capitalize } from 'lodash';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { openEarlyAccessModal } from '@gitroom/frontend/components/early-access/early-access.modal';
 import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
-import { FREE_PLAN_LIMITS } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import {
+  FREE_PLAN_LIMITS,
+  isMetaChannelProvider,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (
@@ -306,30 +309,41 @@ export const CustomVariables: FC<{
   );
 };
 const ExtensionNotFound: FC = () => {
+  const { extensionId } = useVariables();
   const modals = useModals();
   const t = useT();
   return (
     <div className="flex flex-col gap-[16px] pt-[8px]">
       <p className="text-[14px] text-textColor/80">
-        {t(
-          'extension_not_available',
-          'The Postiz browser extension is not installed or disabled. You need to install and enable it before connecting this channel.'
-        )}
+        {extensionId
+          ? t(
+              'extension_not_available',
+              'The Postla browser extension is not installed or disabled. You need to install and enable it before connecting this channel.'
+            )
+          : t(
+              'extension_coming_soon',
+              'The Postla browser extension is coming soon. This channel will be available once the extension is published.'
+            )}
       </p>
       <div className="flex gap-[10px]">
-        <Button
-          type="button"
-          className="flex-1"
-          onClick={() => {
-            window.open(
-              'https://chromewebstore.google.com/detail/postiz/cidhffagahknaeodkplfbcpfeielnkjl?hl=en',
-              '_blank'
-            );
-            modals.closeCurrent();
-          }}
-        >
-          {t('install_extension', 'Install Extension')}
-        </Button>
+        {extensionId && (
+          <Button
+            type="button"
+            className="flex-1"
+            onClick={() => {
+              window.open(
+                `https://chromewebstore.google.com/detail/${encodeURIComponent(
+                  extensionId
+                )}`,
+                '_blank',
+                'noopener,noreferrer'
+              );
+              modals.closeCurrent();
+            }}
+          >
+            {t('install_extension', 'Install Extension')}
+          </Button>
+        )}
         <Button
           type="button"
           className="flex-1 !bg-transparent border border-tableBorder text-textColor"
@@ -383,7 +397,7 @@ export const useExtensionConnect = () => {
         toaster.show(
           t(
             'extension_not_installed',
-            'Postiz browser extension is not installed or not reachable.'
+            'Postla browser extension is not installed or not reachable.'
           ),
           'warning'
         );
@@ -516,7 +530,7 @@ const HIDDEN_UI_PROVIDERS = new Set(['vk']);
 
 // Shown in the "Coming Soon" group even when the backend has them enabled,
 // so existing channels keep reconnecting while new connections are paused.
-const COMING_SOON_UI_PROVIDERS = new Set(['youtube']);
+const COMING_SOON_UI_PROVIDERS = new Set<string>([]);
 
 const isProviderAvailable = (item: {
   identifier: string;
@@ -570,6 +584,7 @@ export const AddProviderComponent: FC<{
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
   const t = useT();
+  const user = useUser();
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
@@ -794,6 +809,11 @@ export const AddProviderComponent: FC<{
 
   const renderCard = (item: (typeof social)[number]) => {
     const isAvailable = isProviderAvailable(item);
+    const isPaidMetaChannel =
+      isAvailable &&
+      isMetaChannelProvider(item.identifier) &&
+      user?.tier?.current === 'FREE' &&
+      !user?.isSuperAdmin;
     const tooltipText = isAvailable ? item.toolTip : notConfiguredText;
 
     return (
@@ -861,6 +881,11 @@ export const AddProviderComponent: FC<{
             </svg>
           )}
         </div>
+        {isPaidMetaChannel && (
+          <span className="absolute top-[6px] start-[6px] px-[6px] py-[2px] text-[10px] rounded-full leading-none font-medium bg-btnPrimary/20 border border-btnPrimary/45 text-btnPrimary">
+            {t('meta_channels_paid_only', 'Paid')}
+          </span>
+        )}
         {!isAvailable && (
           <span
             className={clsx(
@@ -916,6 +941,19 @@ export const AddProviderComponent: FC<{
               <span className="text-[12px] text-textColor/60">
                 {configuredSocial.length}
               </span>
+              {user?.tier?.current !== 'FREE' &&
+                typeof user?.metaChannelsLimit === 'number' && (
+                  <span className="ms-auto text-[12px] text-textColor/75 rounded-full border border-tableBorder bg-newTableHeader px-[10px] py-[2px]">
+                    {t(
+                      'meta_channels_quota_badge',
+                      'Instagram / Facebook / YouTube: {{used}} / {{limit}}',
+                      {
+                        used: user.metaChannelsUsed ?? 0,
+                        limit: user.metaChannelsLimit,
+                      }
+                    )}
+                  </span>
+                )}
             </div>
             <div className={gridClassName}>
               {configuredSocial.map(renderCard)}

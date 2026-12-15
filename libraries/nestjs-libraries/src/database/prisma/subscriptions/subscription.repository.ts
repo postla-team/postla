@@ -503,4 +503,16 @@ export class SubscriptionRepository {
       },
     });
   }
+
+  updateExtraMetaChannels(organizationId: string, extraMetaChannels: number) {
+    return this._subscription.model.subscription.updateMany({
+      where: {
+        organizationId,
+        deletedAt: null,
+      },
+      data: {
+        extraMetaChannels: Math.max(0, Math.floor(extraMetaChannels)),
+      },
+    });
+  }
 }

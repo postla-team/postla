@@ -19,6 +19,18 @@ import dayjs from 'dayjs';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { GmbSettingsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/gmb.settings.dto';
+import {
+  ZERNIO_ERROR_PREFIX,
+  isZernioProviderActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAuthenticate,
+  zernioGenerateAuthUrl,
+  zernioMapMediaItems,
+  zernioPollUntilPublished,
+  zernioPublishPost,
+  zernioRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 const clientAndGmb = () => {
   const client = new google.auth.OAuth2({
@@ -168,6 +180,14 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refresh_token)) {
+      return zernioRefreshToken(
+        this.identifier,
+        'Google My Business',
+        refresh_token
+      );
+    }
+
     const { client, oauth2 } = clientAndGmb();
     client.setCredentials({ refresh_token });
     const { credentials } = await client.refreshAccessToken();
@@ -191,6 +211,10 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
   }
 
   async generateAuthUrl() {
+    if (isZernioProviderActive(this.identifier)) {
+      return zernioGenerateAuthUrl(this.identifier, 'googlebusiness');
+    }
+
     const state = makeSecureId(7);
     const { client } = clientAndGmb();
     return {
@@ -211,6 +235,13 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
+    if (
+      params.code?.startsWith(ZERNIO_ERROR_PREFIX) ||
+      isZernioToken(params.code)
+    ) {
+      return zernioAuthenticate('Google My Business', params.code);
+    }
+
     const { client, oauth2 } = clientAndGmb();
     const { tokens } = await client.getToken(params.code);
     client.setCredentials(tokens);
@@ -458,6 +489,72 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     const [firstPost] = postDetails;
     const { settings } = firstPost;
 
+    if (isZernioToken(accessToken)) {
+      const topicType = settings?.topicType || 'STANDARD';
+      const platformSpecificData: Record<string, any> = { topicType };
+
+      if (settings?.callToActionType && settings.callToActionType !== 'NONE') {
+        const mappedCta =
+          settings.callToActionType === 'GET_OFFER'
+            ? 'LEARN_MORE'
+            : settings.callToActionType;
+        platformSpecificData.callToAction = {
+          type: mappedCta,
+          ...(mappedCta !== 'CALL' && settings.callToActionUrl
+            ? { url: settings.callToActionUrl }
+            : {}),
+        };
+      }
+
+      if (
+        (topicType === 'EVENT' || topicType === 'OFFER') &&
+        settings?.eventTitle
+      ) {
+        const startT = this.formatTime(settings.eventStartTime);
+        const endT = this.formatTime(settings.eventEndTime);
+        platformSpecificData.event = {
+          title: settings.eventTitle,
+          schedule: {
+            startDate: this.formatDate(settings.eventStartDate),
+            endDate: this.formatDate(settings.eventEndDate),
+            ...(startT
+              ? { startTime: { hours: startT.hours, minutes: startT.minutes } }
+              : {}),
+            ...(endT
+              ? { endTime: { hours: endT.hours, minutes: endT.minutes } }
+              : {}),
+          },
+        };
+      }
+
+      if (topicType === 'OFFER') {
+        const offer: Record<string, string> = {};
+        if (settings?.offerCouponCode) offer.couponCode = settings.offerCouponCode;
+        if (settings?.offerRedeemUrl) offer.redeemOnlineUrl = settings.offerRedeemUrl;
+        if (settings?.offerTerms) offer.termsConditions = settings.offerTerms;
+        if (Object.keys(offer).length) {
+          platformSpecificData.offer = offer;
+        }
+      }
+
+      const [res] = await zernioPublishPost({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'googlebusiness',
+        accessToken,
+        postId: firstPost.id,
+        content: firstPost.message || '',
+        mediaItems: zernioMapMediaItems(firstPost.media?.slice(0, 1)),
+        platformSpecificData,
+        fallbackUrl: 'https://business.google.com/',
+      });
+      return zernioPollUntilPublished({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'googlebusiness',
+        initialResponse: res,
+        fallbackUrl: 'https://business.google.com/',
+      });
+    }
+
     this.checkLocationId(id);
 
     // Build the local post request body
@@ -610,6 +707,10 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     date: number,
     offset = 0
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioAnalytics(accessToken, date, offset);
+    }
+
     this.checkLocationId(id);
 
     try {

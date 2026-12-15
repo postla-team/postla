@@ -33,7 +33,7 @@ export const PANEL_TOUR_STEPS: TourStep[] = [
     titleFallback: 'Connect Your Channels',
     descriptionKey: 'tour_add_channel_desc',
     descriptionFallback:
-      'Connect YouTube, Instagram, X, LinkedIn, and 28+ platforms here. This is the first step to start scheduling.',
+      'Connect X, Threads, Bluesky, Mastodon, Telegram or Discord here. This is the first step to start scheduling.',
     padding: 8,
   },
   {

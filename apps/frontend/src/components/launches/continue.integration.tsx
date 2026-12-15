@@ -26,6 +26,15 @@ interface SuccessState {
   message: string;
 }
 
+const ZERNIO_CALLBACK_PROVIDERS = new Set([
+  'instagram-standalone',
+  'instagram',
+  'facebook',
+  'youtube',
+  'gmb',
+  'tiktok-business',
+]);
+
 const useSelf = (logged: boolean) => {
   const fetch = useFetch();
   return useSWR(logged ? '/user/self' : null, async (path: string) =>
@@ -80,6 +89,27 @@ export const ContinueIntegration: FC<{
     [logged, push]
   );
   const modifiedParams = useMemo(() => {
+    if (
+      ZERNIO_CALLBACK_PROVIDERS.has(provider) &&
+      !searchParams.code &&
+      !searchParams.auth_code
+    ) {
+      if (searchParams.error) {
+        return {
+          state: searchParams.state || '',
+          code: `zernio_error:${searchParams.error_message || searchParams.error}`,
+          refresh: searchParams.refresh || '',
+        };
+      }
+      if (searchParams.accountId) {
+        return {
+          state: searchParams.state || '',
+          code: `zernio:${searchParams.accountId}`,
+          refresh: searchParams.refresh || '',
+        };
+      }
+    }
+
     if (provider === 'mewe') {
       return {
         state: searchParams.state || '',

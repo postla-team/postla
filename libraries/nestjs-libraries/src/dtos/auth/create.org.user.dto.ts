@@ -43,11 +43,12 @@ export class CreateOrgUserDto {
   @ValidateIf((o) => o.provider === 'LOCAL' || !o.providerToken)
   email: string;
 
+  @IsOptional()
   @IsString()
-  @IsDefined()
+  @ValidateIf((o) => Boolean(o.company?.trim()))
   @MinLength(3)
   @MaxLength(128)
-  company: string;
+  company?: string;
 
   datafast_visitor_id: string;
 

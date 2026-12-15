@@ -51,3 +51,40 @@ describe('billing_card_declined_note', () => {
     );
   });
 });
+
+describe('billing_meta_limit_notice', () => {
+  const en = readLocale('en');
+  const tr = readLocale('tr');
+  const pricingSource = readFileSync(
+    join(__dirname, '../pricing/pricing.page.tsx'),
+    'utf8'
+  );
+
+  it('has a title and a body in en and tr', () => {
+    for (const locale of [en, tr]) {
+      expect(locale.billing_meta_limit_notice_title).toBeTruthy();
+      expect(locale.billing_meta_limit_notice_body).toBeTruthy();
+    }
+  });
+
+  it('matches the fallback texts used on the billing page and the pricing page', () => {
+    expect(componentSource).toContain(`'${en.billing_meta_limit_notice_title}'`);
+    expect(componentSource).toContain(`'${en.billing_meta_limit_notice_body}'`);
+    expect(pricingSource).toContain(`'${tr.billing_meta_limit_notice_title}'`);
+    expect(pricingSource).toContain(`'${tr.billing_meta_limit_notice_body}'`);
+  });
+
+  it('is shown above the plan cards on both pages', () => {
+    expect(componentSource).toMatch(
+      /'billing_meta_limit_notice_body'[\s\S]*plans\.map/
+    );
+    expect(pricingSource).toMatch(
+      /'billing_meta_limit_notice_body'[\s\S]*EARLY_ACCESS_PLANS\.map/
+    );
+  });
+
+  it('does not promise a date', () => {
+    expect(en.billing_meta_limit_notice_body).toContain('depends on the outcome');
+    expect(tr.billing_meta_limit_notice_body).toContain('sonuçlanmasına bağlıdır');
+  });
+});

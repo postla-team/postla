@@ -38,7 +38,7 @@ const WalletProvider = dynamic(
 type Inputs = {
   email: string;
   password: string;
-  company: string;
+  company?: string;
   providerToken: string;
   provider: string;
 };
@@ -222,12 +222,12 @@ export function RegisterAfter({
                   </>
                 )}
                 <Input
-                  label="Company"
-                  translationKey="label_company"
+                  label="Company (Optional)"
+                  translationKey="label_company_optional"
                   {...form.register('company')}
                   autoComplete="off"
                   type="text"
-                  placeholder={t('label_company', 'Company')}
+                  placeholder={t('label_company_optional', 'Company (Optional)')}
                 />
               </div>
               <div className={clsx('text-[12px]')}>

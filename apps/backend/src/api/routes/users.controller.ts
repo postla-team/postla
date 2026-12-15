@@ -33,7 +33,11 @@ import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
-import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import {
+  isMetaChannelProvider,
+  isPlanLimitsEnforced,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { ByokAiService } from '@gitroom/nestjs-libraries/ai/byok-ai.service';
 import dayjs from 'dayjs';
 import {
@@ -52,7 +56,8 @@ export class UsersController {
     private _userService: UsersService,
     private _trackService: TrackService,
     private _postsService: PostsService,
-    private _byokAiService: ByokAiService
+    private _byokAiService: ByokAiService,
+    private _integrationService: IntegrationService
   ) {}
 
   @Get('/chatbase-token')
@@ -117,6 +122,34 @@ export class UsersController {
       .getResolvedCredentials(organization.id)
       .catch(() => null));
 
+    const resolvedTier = (
+      // @ts-ignore
+      organization?.subscription?.subscriptionTier ||
+      (!enforceLimits ? 'ULTIMATE' : 'FREE')
+    ) as keyof typeof pricing;
+    const baseMetaLimit =
+      (pricing[resolvedTier] || pricing.FREE).meta_channels ?? 0;
+    const extraMetaChannels = !enforceLimits
+      ? 0
+      : // @ts-ignore
+        Number(organization?.subscription?.extraMetaChannels || 0);
+    const metaChannelsLimit = !enforceLimits
+      ? 10000
+      : resolvedTier === 'FREE'
+        ? 0
+        : baseMetaLimit + extraMetaChannels;
+    let metaChannelsUsed = 0;
+    try {
+      const list = await this._integrationService.getIntegrationsList(
+        organization.id
+      );
+      metaChannelsUsed = list.filter(
+        (i) => !i.disabled && isMetaChannelProvider(i.providerIdentifier)
+      ).length;
+    } catch {
+      metaChannelsUsed = 0;
+    }
+
     const impersonate = req.cookies.impersonate || req.headers.impersonate;
     // @ts-ignore
     return {
@@ -124,14 +157,14 @@ export class UsersController {
       orgId: organization.id,
       monthlyPostsUsed,
       hasAiProvider,
+      extraMetaChannels,
+      metaChannelsLimit,
+      metaChannelsUsed,
       totalChannels: !enforceLimits
         ? 10000
         : // @ts-ignore
           organization?.subscription?.totalChannels || pricing.FREE.channel,
-      tier:
-        // @ts-ignore
-        organization?.subscription?.subscriptionTier ||
-        (!enforceLimits ? 'ULTIMATE' : 'FREE'),
+      tier: resolvedTier,
       // @ts-ignore
       role: organization?.users[0]?.role,
       // @ts-ignore

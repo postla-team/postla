@@ -33,6 +33,8 @@ import {
 import { timer } from '@gitroom/helpers/utils/timer';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
+import { isZernioProviderActive } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
+import { isMetaChannelProvider } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import {
   AuthorizationActions,
   Sections,
@@ -54,26 +56,80 @@ export class IntegrationsController {
     private _permissionsService: PermissionsService
   ) {}
 
+  private async getMetaQuotaState(org: Organization) {
+    const tier = ((org as any)?.subscription?.subscriptionTier ||
+      'FREE') as keyof typeof pricing;
+    const planPricing = pricing[tier] || pricing.FREE;
+    const baseLimit = planPricing.meta_channels ?? 0;
+    const extraMetaChannels = Number(
+      (org as any)?.subscription?.extraMetaChannels || 0
+    );
+    const limit = tier === 'FREE' ? 0 : baseLimit + extraMetaChannels;
+    const list = await this._integrationService.getIntegrationsList(org.id);
+    const used = list.filter(
+      (i) => !i.disabled && isMetaChannelProvider(i.providerIdentifier)
+    ).length;
+
+    return {
+      tier,
+      baseLimit,
+      extraMetaChannels,
+      limit,
+      used,
+    };
+  }
+
   @Post('/provider/:id/connect')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async saveProviderPage(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: any
   ) {
+    const pending = await this._integrationService.getIntegrationById(
+      org.id,
+      id
+    );
+    const isGatedMeta =
+      !!pending &&
+      isMetaChannelProvider(pending.providerIdentifier) &&
+      isZernioProviderActive(pending.providerIdentifier) &&
+      !user?.isSuperAdmin;
+
     if (Array.isArray(body?.pages)) {
       return this._integrationService.saveProviderPages(
         org.id,
         id,
         body.pages,
-        async () =>
-          (
+        async () => {
+          const canByPlan = (
             await this._permissionsService.check(org.id, org.createdAt, 'USER', [
               [AuthorizationActions.Create, Sections.CHANNEL],
             ])
-          ).can(AuthorizationActions.Create, Sections.CHANNEL)
+          ).can(AuthorizationActions.Create, Sections.CHANNEL);
+          if (!canByPlan) {
+            return false;
+          }
+          if (isGatedMeta) {
+            const quota = await this.getMetaQuotaState(org);
+            return quota.used < quota.limit;
+          }
+          return true;
+        }
       );
     }
+
+    if (isGatedMeta && !pending.refreshNeeded) {
+      const quota = await this.getMetaQuotaState(org);
+      if (quota.used > quota.limit) {
+        throw new HttpException(
+          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels. Upgrade your plan or add extra channel slots in Billing.`,
+          402
+        );
+      }
+    }
+
     return this._integrationService.saveProviderPage(org.id, id, body);
   }
 
@@ -260,7 +316,8 @@ export class IntegrationsController {
     @Query('externalUrl') externalUrl: string,
     @Query('redirectUrl') redirectUrl: string,
     @Query('onboarding') onboarding: string,
-    @GetOrgFromRequest() org: Organization
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User
   ) {
     if (
       !this._integrationManager
@@ -290,6 +347,36 @@ export class IntegrationsController {
           : `Provider "${targetProvider}" is not enabled`,
         400
       );
+    }
+
+    if (
+      isZernioProviderActive(targetProvider) &&
+      process.env.ZERNIO_ALLOW_FREE !== 'true'
+    ) {
+      const tier = (org as any)?.subscription?.subscriptionTier || 'FREE';
+      if (tier === 'FREE' && !user?.isSuperAdmin) {
+        throw new HttpException(
+          isMetaChannelProvider(targetProvider)
+            ? 'Instagram, Facebook and YouTube connections require a paid plan'
+            : 'This channel connection requires a paid plan',
+          402
+        );
+      }
+    }
+
+    if (
+      isMetaChannelProvider(targetProvider) &&
+      isZernioProviderActive(targetProvider) &&
+      !refresh &&
+      !user?.isSuperAdmin
+    ) {
+      const quota = await this.getMetaQuotaState(org);
+      if (quota.used >= quota.limit) {
+        throw new HttpException(
+          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
+          402
+        );
+      }
     }
 
     const integrationProvider =
@@ -519,10 +606,30 @@ export class IntegrationsController {
   }
 
   @Post('/enable')
-  enableChannel(
+  async enableChannel(
     @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
     @Body('id') id: string
   ) {
+    const channel = await this._integrationService.getIntegrationById(
+      org.id,
+      id
+    );
+    if (
+      channel?.disabled &&
+      isMetaChannelProvider(channel.providerIdentifier) &&
+      isZernioProviderActive(channel.providerIdentifier) &&
+      !user?.isSuperAdmin
+    ) {
+      const quota = await this.getMetaQuotaState(org);
+      if (quota.used >= quota.limit) {
+        throw new HttpException(
+          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
+          402
+        );
+      }
+    }
+
     return this._integrationService.enableChannel(
       org.id,
       // @ts-ignore

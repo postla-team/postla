@@ -9,6 +9,13 @@ import {
   Req,
 } from '@nestjs/common';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  isMetaChannelProvider,
+  META_ADDON_MAX_QUANTITY,
+  META_ADDON_MIN_QUANTITY,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
 import { BillingSubscribeDto } from '@gitroom/nestjs-libraries/dtos/billing/billing.subscribe.dto';
@@ -37,7 +44,8 @@ export class BillingController {
     private _subscriptionService: SubscriptionService,
     private _notificationService: NotificationService,
     private _usersService: UsersService,
-    private _paymentService: PaymentService
+    private _paymentService: PaymentService,
+    private _integrationService: IntegrationService
   ) {}
 
   // Billing routes are the web platform; the org's own provider (or the web
@@ -197,6 +205,67 @@ export class BillingController {
   @Get('/')
   getCurrentBilling(@GetOrgFromRequest() org: Organization) {
     return this._paymentService.getSubscription(org.id);
+  }
+
+  @Get('/meta-addons')
+  async getMetaAddons(@GetOrgFromRequest() org: Organization) {
+    const subscription = await this._subscriptionService.getSubscription(
+      org.id
+    );
+    const tier = (subscription?.subscriptionTier ||
+      'FREE') as keyof typeof pricing;
+    const baseLimit = (pricing[tier] || pricing.FREE).meta_channels ?? 0;
+    const extraMetaChannels =
+      tier === 'FREE' ? 0 : Number(subscription?.extraMetaChannels || 0);
+    const totalLimit = tier === 'FREE' ? 0 : baseLimit + extraMetaChannels;
+    const list = await this._integrationService.getIntegrationsList(org.id);
+    const used = list.filter(
+      (i) => !i.disabled && isMetaChannelProvider(i.providerIdentifier)
+    ).length;
+
+    const provider = await this.provider(org).catch(() => null);
+    const available = provider
+      ? provider.getAvailableMetaAddons()
+      : { monthly: false, yearly: false, mode: 'units' as const };
+
+    return {
+      tier,
+      baseLimit,
+      extraMetaChannels,
+      totalLimit,
+      used,
+      available,
+    };
+  }
+
+  @Post('/meta-addon')
+  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
+  async purchaseMetaAddon(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Body() body: { quantity: number; period: 'MONTHLY' | 'YEARLY' }
+  ) {
+    const quantity = Number(body?.quantity);
+    if (
+      !Number.isInteger(quantity) ||
+      quantity < META_ADDON_MIN_QUANTITY ||
+      quantity > META_ADDON_MAX_QUANTITY
+    ) {
+      throw new HttpException(
+        `Extra channel quantity must be an integer between ${META_ADDON_MIN_QUANTITY} and ${META_ADDON_MAX_QUANTITY}`,
+        400
+      );
+    }
+    if (body?.period !== 'MONTHLY' && body?.period !== 'YEARLY') {
+      throw new HttpException('Invalid billing period', 400);
+    }
+
+    return (await this.provider(org)).purchaseMetaAddon(
+      org.id,
+      user.id,
+      quantity,
+      body.period
+    );
   }
 
   @Post('/cancel')

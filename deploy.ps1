@@ -52,7 +52,8 @@ try {
         '--exclude=.vscode',
         '--exclude=.idea',
         '--exclude=marketing',
-        '--exclude=mobile'
+        '--exclude=mobile',
+        '--exclude=brag-output'
     )
 
     & tar.exe -czf $ArchivePath @Excludes -C $PSScriptRoot .

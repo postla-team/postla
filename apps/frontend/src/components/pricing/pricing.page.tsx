@@ -200,6 +200,22 @@ export const PricingPage: FC<{
         </div>
       </div>
 
+      {/* Instagram, Facebook & YouTube account limit notice */}
+      <div className="rounded-[14px] bg-newBgColorInner/70 border border-newBorder px-[18px] py-[12px] flex flex-col gap-[4px] text-[12.5px]">
+        <div className="font-[600] text-newTextColor">
+          {t(
+            'billing_meta_limit_notice_title',
+            'Instagram, Facebook ve YouTube hesap sınırları hakkında bilgilendirme'
+          )}
+        </div>
+        <div className="text-textItemBlur">
+          {t(
+            'billing_meta_limit_notice_body',
+            'Instagram, Facebook ve YouTube kanalları için şu anda geçerli olan hesap sınırları geçicidir. İşletme kuruluşu tamamlandıktan ve ilgili platformların gerekli onayları alındıktan sonra (YouTube API incelemesi ile Instagram ve Facebook API erişimi) bu sınırlar kaldırılacaktır. Kaldırılma tarihi, söz konusu onay süreçlerinin sonuçlanmasına bağlıdır ve sitemiz üzerinden duyurulacaktır.'
+          )}
+        </div>
+      </div>
+
       {/* 4 Paid Tiers Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-[18px] items-stretch">
         {EARLY_ACCESS_PLANS.map((plan) => {

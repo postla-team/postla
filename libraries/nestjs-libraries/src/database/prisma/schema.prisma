@@ -354,8 +354,9 @@ model Subscription {
   identifier       String?
   cancelAt         DateTime?
   period           Period
-  totalChannels    Int
-  isLifetime       Boolean          @default(false)
+  totalChannels     Int
+  extraMetaChannels Int              @default(0)
+  isLifetime        Boolean          @default(false)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   deletedAt        DateTime?

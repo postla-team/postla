@@ -131,7 +131,7 @@ export const FirstBillingComponent = () => {
       children: (
         <iframe
           className="h-full aspect-video min-w-[800px]"
-          src="https://www.youtube.com/embed/BdsCVvEYgHU?si=vvhaZJ8I5oXXvVJS?autoplay=1"
+          src="https://www.youtube.com/embed/c5O5rchqk4k?autoplay=1"
           title="Postiz Tutorial"
           allow="autoplay"
           allowFullScreen
@@ -368,6 +368,7 @@ type FeatureItem = {
   key: string;
   defaultValue: string;
   prefix?: string | number;
+  params?: Record<string, string | number>;
 };
 
 export const useBillingFeatures = (tier: string) => {
@@ -383,6 +384,19 @@ export const useBillingFeatures = (tier: string) => {
       defaultValue: channelsOr === 1 ? 'channel' : 'channels',
       prefix: channelsOr,
     });
+
+    list.push(
+      currentPricing.meta_channels === 0
+        ? {
+            key: 'billing_meta_channels_excluded',
+            defaultValue: 'Instagram, Facebook & YouTube not included',
+          }
+        : {
+            key: 'billing_meta_channels_limit',
+            defaultValue: 'Up to {{count}} Instagram / Facebook / YouTube channels',
+            params: { count: currentPricing.meta_channels },
+          }
+    );
 
     list.push({
       key: 'billing_posts_per_month',
@@ -460,7 +474,11 @@ export const useBillingFeatures = (tier: string) => {
   }, [tier, automations]);
 
   const renderFeature = (feature: FeatureItem) => {
-    const translatedText = t(feature.key, feature.defaultValue);
+    const translatedText = t(
+      feature.key,
+      feature.defaultValue,
+      feature.params
+    );
     if (feature.prefix === 'unlimited') {
       return `${t('billing_unlimited', 'Unlimited')} ${translatedText}`;
     }

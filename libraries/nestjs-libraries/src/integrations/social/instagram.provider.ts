@@ -33,6 +33,27 @@ import {
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import {
+  ZERNIO_ERROR_PREFIX,
+  ZernioInstagramPlatformData,
+  isZernioProviderActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAuthenticate,
+  zernioAutomationDm,
+  zernioAutomationReply,
+  zernioCheckPostStatus,
+  zernioCommentExists,
+  zernioCreateComment,
+  zernioEnsureAutomationWebhook,
+  zernioGenerateAuthUrl,
+  zernioGrantedScopes,
+  zernioMapMediaItems,
+  zernioPollUntilPublished,
+  zernioPostAnalytics,
+  zernioPublishPost,
+  zernioRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 @Rules(
   [
@@ -129,6 +150,10 @@ export class InstagramProvider
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refresh_token)) {
+      return zernioRefreshToken(this.identifier, 'Instagram', refresh_token);
+    }
+
     return {
       refreshToken: '',
       expiresIn: 0,
@@ -537,6 +562,12 @@ export class InstagramProvider
   }
 
   async generateAuthUrl() {
+    if (isZernioProviderActive(this.identifier)) {
+      return zernioGenerateAuthUrl(this.identifier, 'instagram', {
+        loginMethod: 'facebook_login',
+      });
+    }
+
     const state = makeSecureId(6);
     return {
       url:
@@ -560,6 +591,13 @@ export class InstagramProvider
     codeVerifier: string;
     refresh: string;
   }) {
+    if (
+      params.code?.startsWith(ZERNIO_ERROR_PREFIX) ||
+      isZernioToken(params.code)
+    ) {
+      return zernioAuthenticate('Instagram', params.code, this.identifier);
+    }
+
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
@@ -847,6 +885,48 @@ export class InstagramProvider
     integration: Integration,
     type = 'graph.facebook.com'
   ): Promise<PostResponse[]> {
+    if (isZernioToken(token)) {
+      const [post] = postDetails;
+      const platformSpecificData: ZernioInstagramPlatformData = {};
+      if (post.settings?.post_type === 'story') {
+        platformSpecificData.contentType = 'story';
+      } else {
+        if (typeof post.settings?.share_to_feed === 'boolean') {
+          platformSpecificData.shareToFeed = post.settings.share_to_feed;
+        }
+        if (
+          Array.isArray(post.settings?.collaborators) &&
+          post.settings.collaborators.length
+        ) {
+          const collaborators = post.settings.collaborators
+            .map((c) => c?.label?.trim().replace(/^@/, ''))
+            .filter(Boolean)
+            .slice(0, 3);
+          if (collaborators.length) {
+            platformSpecificData.collaborators = collaborators;
+          }
+        }
+        if (this.assetBoolean(post.settings?.is_trial_reel)) {
+          platformSpecificData.trialParams = {
+            graduationStrategy: post.settings.graduation_strategy || 'MANUAL',
+          };
+        }
+      }
+
+      return zernioPublishPost({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'instagram',
+        accessToken: token,
+        postId: post.id,
+        content: post.message || '',
+        mediaItems: zernioMapMediaItems(post.media),
+        platformSpecificData,
+        fallbackUrl: integration.profile
+          ? `https://www.instagram.com/${integration.profile.replace(/^@/, '')}/`
+          : 'https://www.instagram.com/',
+      });
+    }
+
     const [accessToken] = token.split('___');
     const [firstPost] = postDetails;
     const isStory = firstPost.settings.post_type === 'story';
@@ -1025,6 +1105,17 @@ export class InstagramProvider
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio && (pendingData as any)?.zernioPostId) {
+      return zernioCheckPostStatus({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'instagram',
+        pendingData,
+        fallbackUrl: integration.profile
+          ? `https://www.instagram.com/${integration.profile.replace(/^@/, '')}/`
+          : 'https://www.instagram.com/',
+      });
+    }
+
     const [accessToken] = token.split('___');
     const checkToken = accessToken;
 
@@ -1093,6 +1184,10 @@ export class InstagramProvider
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio) {
+      return this.checkPostStatus(token, pendingData, integration);
+    }
+
     const [accessToken] = token.split('___');
     const checkToken = accessToken;
     const igId = integration.internalId;
@@ -1224,6 +1319,24 @@ export class InstagramProvider
     type = 'graph.facebook.com'
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    if (isZernioToken(token)) {
+      const [res] = await this.postPending(
+        id,
+        token,
+        postDetails,
+        integration,
+        type
+      );
+      return zernioPollUntilPublished({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'instagram',
+        initialResponse: res,
+        fallbackUrl: integration.profile
+          ? `https://www.instagram.com/${integration.profile.replace(/^@/, '')}/`
+          : 'https://www.instagram.com/',
+        progress,
+      });
+    }
     const [response] = await this.postPending(
       id,
       token,
@@ -1287,6 +1400,20 @@ export class InstagramProvider
     integration: Integration,
     type = 'graph.facebook.com'
   ): Promise<PostResponse[]> {
+    if (isZernioToken(token)) {
+      const [commentPost] = postDetails;
+      return zernioCreateComment({
+        providerIdentifier: this.identifier,
+        accessToken: token,
+        postId,
+        commentPostId: commentPost.id,
+        message: commentPost.message,
+        fallbackUrl: integration.profile
+          ? `https://www.instagram.com/${integration.profile.replace(/^@/, '')}/`
+          : 'https://www.instagram.com/',
+      });
+    }
+
     const [accessToken] = token.split('___');
     const [commentPost] = postDetails;
 
@@ -1384,6 +1511,10 @@ export class InstagramProvider
     offset = 0,
     type = 'graph.facebook.com'
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(token)) {
+      return zernioAnalytics(token, date, offset);
+    }
+
     const [accessToken, userToken] = token.split('___');
     // offset moves the window back, its length stays `date` days. No
     // previous period: follower_count returns only the last 30 days.
@@ -1570,6 +1701,10 @@ export class InstagramProvider
     data: { q?: string; type?: 'music' | 'original_sound' },
     internalId?: string
   ) {
+    if (isZernioToken(token)) {
+      return [];
+    }
+
     const [accessToken, userToken] = token.split('___');
     const audioType =
       data?.type === 'original_sound' ? 'original_sound' : 'music';
@@ -1604,6 +1739,10 @@ export class InstagramProvider
     integration?: Integration,
     type = 'graph.facebook.com'
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(token)) {
+      return zernioPostAnalytics(token, postId);
+    }
+
     const [accessToken, userToken] = token.split('___');
     const today = dayjs().format('YYYY-MM-DD');
     const loadMetrics = async (metrics: string, breakdown = '') => {
@@ -1815,6 +1954,10 @@ export class InstagramProvider
   // the channel's token is the page's, Instagram Login channels have no such
   // read, their permissions stay the ones they connected with
   async grantedScopes(integration: Integration) {
+    if (isZernioToken(integration.token)) {
+      return zernioGrantedScopes(integration.token, this.identifier);
+    }
+
     const [accessToken] = integration.token.split('___');
     return FacebookProvider.metaGrantedScopes(accessToken);
   }
@@ -1869,6 +2012,11 @@ export class InstagramProvider
     fields = ['feed'],
     appId = process.env.FACEBOOK_APP_ID
   ) {
+    if (isZernioToken(integration.token)) {
+      await zernioEnsureAutomationWebhook();
+      return;
+    }
+
     const [accessToken] = integration.token.split('___');
 
     // installs the app on the account (the page for Facebook Login), the
@@ -1889,6 +2037,10 @@ export class InstagramProvider
     comment: AutomationComment,
     type = 'graph.facebook.com'
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioCommentExists(integration.token, comment);
+    }
+
     const [accessToken] = integration.token.split('___');
     return FacebookProvider.metaCommentExists(
       `https://${type}/${META_GRAPH_API_VERSION}/${encodeURIComponent(
@@ -1913,6 +2065,10 @@ export class InstagramProvider
     message: string,
     type = 'graph.facebook.com'
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationReply(integration.token, comment, message);
+    }
+
     const [accessToken] = integration.token.split('___');
     const { id } = await (
       await this.fetch(
@@ -1946,6 +2102,10 @@ export class InstagramProvider
     message: string,
     type = 'graph.facebook.com'
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationDm(integration.token, comment, message);
+    }
+
     const [accessToken] = integration.token.split('___');
 
     // a private reply: one per comment, within 7 days of it

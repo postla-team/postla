@@ -409,6 +409,16 @@ export class SubscriptionService {
     return this._subscriptionRepository.getSubscription(organizationId);
   }
 
+  async updateExtraMetaChannels(
+    organizationId: string,
+    extraMetaChannels: number
+  ) {
+    return this._subscriptionRepository.updateExtraMetaChannels(
+      organizationId,
+      extraMetaChannels
+    );
+  }
+
   currentPeriodStart(subscriptionCreatedAt: Date) {
     let date = dayjs(subscriptionCreatedAt);
     while (date.isBefore(dayjs())) {

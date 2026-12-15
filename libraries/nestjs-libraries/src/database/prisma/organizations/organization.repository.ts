@@ -562,9 +562,13 @@ export class OrganizationRepository {
     ip: string,
     userAgent: string
   ) {
+    const orgName =
+      body.company?.trim() ||
+      body.email?.split('@')[0]?.trim() ||
+      'Workspace';
     return this._organization.model.organization.create({
       data: {
-        name: body.company,
+        name: orgName,
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),
         allowTrial: true,
         isTrailing: true,
