@@ -5,6 +5,7 @@ export interface PricingInnerInterface {
   month_price: number;
   year_price: number;
   channel?: number;
+  meta_channels: number;
   posts_per_month: number;
   max_schedule_days?: number;
   team_members: boolean;
@@ -37,6 +38,7 @@ export const pricing: PricingInterface = {
     month_price: 0,
     year_price: 0,
     channel: FREE_PLAN_LIMITS.maxChannels,
+    meta_channels: FREE_PLAN_LIMITS.maxMetaChannels,
     image_generation_count: 0,
     posts_per_month: FREE_PLAN_LIMITS.maxPostsPerMonth,
     max_schedule_days: FREE_PLAN_LIMITS.maxScheduleDaysAhead,
@@ -65,6 +67,7 @@ export const pricing: PricingInterface = {
     month_price: 10,
     year_price: 100,
     channel: 7,
+    meta_channels: 2,
     posts_per_month: 1000000,
     image_generation_count: 0,
     team_members: false,
@@ -92,6 +95,7 @@ export const pricing: PricingInterface = {
     month_price: 20,
     year_price: 200,
     channel: 15,
+    meta_channels: 3,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,
@@ -119,6 +123,7 @@ export const pricing: PricingInterface = {
     month_price: 30,
     year_price: 300,
     channel: 45,
+    meta_channels: 5,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,
@@ -146,6 +151,7 @@ export const pricing: PricingInterface = {
     month_price: 60,
     year_price: 600,
     channel: 150,
+    meta_channels: 10,
     posts_per_month: 1000000,
     image_generation_count: 0,
     community_features: true,

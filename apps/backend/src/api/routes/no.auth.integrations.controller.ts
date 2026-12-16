@@ -28,6 +28,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { isZernioToken } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -248,12 +249,17 @@ export class NoAuthIntegrationsController {
         )
       : null;
 
+    // Zernio handles destination/page selection during its OAuth flow, so
+    // Zernio-backed channels finish in 1 step without calling provider.pages().
+    const effectiveBetweenSteps =
+      integrationProvider.isBetweenSteps && !isZernioToken(accessToken);
+
     // Fetch pages if this is a two-step provider and not a refresh, or a
     // refresh of a channel that never finished picking its page. Runs before
     // the channel is saved, so a failed fetch never leaves a channel behind
     let pages: any[] = [];
     if (
-      integrationProvider.isBetweenSteps &&
+      effectiveBetweenSteps &&
       (!refresh || refreshRow?.inBetweenSteps)
     ) {
       try {
@@ -355,7 +361,7 @@ export class NoAuthIntegrationsController {
         refreshToken,
         expiresIn,
         username,
-        refresh ? !!refreshRow?.inBetweenSteps : integrationProvider.isBetweenSteps,
+        refresh ? !!refreshRow?.inBetweenSteps : effectiveBetweenSteps,
         refresh || body.refresh,
         +body.timezone,
         details

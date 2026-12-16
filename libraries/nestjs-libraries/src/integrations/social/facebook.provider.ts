@@ -33,6 +33,26 @@ import {
 import { automationWebhooksEnabled } from '@gitroom/helpers/utils/automations.enabled';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+import {
+  ZERNIO_ERROR_PREFIX,
+  isZernioProviderActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAuthenticate,
+  zernioAutomationDm,
+  zernioAutomationReply,
+  zernioCheckPostStatus,
+  zernioCommentExists,
+  zernioCreateComment,
+  zernioEnsureAutomationWebhook,
+  zernioGenerateAuthUrl,
+  zernioGrantedScopes,
+  zernioMapMediaItems,
+  zernioPollUntilPublished,
+  zernioPostAnalytics,
+  zernioPublishPost,
+  zernioRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 export const META_GRAPH_API_VERSION = 'v25.0';
 
@@ -347,6 +367,14 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refresh_token)) {
+      return zernioRefreshToken(
+        this.identifier,
+        'Facebook Page',
+        refresh_token
+      );
+    }
+
     return {
       refreshToken: '',
       expiresIn: 0,
@@ -359,6 +387,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async generateAuthUrl() {
+    if (isZernioProviderActive(this.identifier)) {
+      return zernioGenerateAuthUrl(this.identifier, 'facebook');
+    }
+
     const state = makeSecureId(6);
     return {
       url:
@@ -400,6 +432,13 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
+    if (
+      params.code?.startsWith(ZERNIO_ERROR_PREFIX) ||
+      isZernioToken(params.code)
+    ) {
+      return zernioAuthenticate('Facebook Page', params.code, this.identifier);
+    }
+
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
@@ -639,6 +678,48 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     integration: Integration
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    if (isZernioToken(accessToken)) {
+      const mediaItems = zernioMapMediaItems(firstPost.media);
+      const isStory = firstPost?.settings?.post_type === 'story';
+      const platformSpecificData: Record<string, any> = {};
+      if (isStory) {
+        platformSpecificData.contentType = 'story';
+      } else {
+        if (
+          firstPost?.settings?.title &&
+          mediaItems.some((m) => m.type === 'video')
+        ) {
+          platformSpecificData.title = firstPost.settings.title;
+        }
+        if (this.assetBoolean(firstPost?.settings?.made_with_ai)) {
+          platformSpecificData.isAiGenerated = true;
+        }
+      }
+
+      let content = firstPost.message || '';
+      if (
+        !isStory &&
+        firstPost?.settings?.url &&
+        !mediaItems.length &&
+        !content.includes(firstPost.settings.url)
+      ) {
+        content = content
+          ? `${content}\n${firstPost.settings.url}`
+          : firstPost.settings.url;
+      }
+
+      return zernioPublishPost({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'facebook',
+        accessToken,
+        postId: firstPost.id,
+        content,
+        mediaItems,
+        platformSpecificData,
+        fallbackUrl: 'https://www.facebook.com/',
+      });
+    }
+
     const isStory = firstPost?.settings?.post_type === 'story';
 
     if (isStory) {
@@ -725,6 +806,15 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio && (pendingData as any)?.zernioPostId) {
+      return zernioCheckPostStatus({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'facebook',
+        pendingData,
+        fallbackUrl: 'https://www.facebook.com/',
+      });
+    }
+
     // A confirmed publish attempt died without reporting its result: Facebook
     // has no API to ask whether a story was published, so never publish that
     // item again - stop with an explicit warning instead.
@@ -773,6 +863,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio) {
+      return this.checkPostStatus(accessToken, pendingData, integration);
+    }
+
     // Publish exactly one story per call, with an arm -> confirm -> publish
     // handshake: the publish only runs after checkPostStatus witnessed the
     // intent, so a run that dies mid-publish is detectable and the item is
@@ -835,6 +929,20 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     integration: Integration
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    if (isZernioToken(accessToken)) {
+      const [res] = await this.postPending(
+        id,
+        accessToken,
+        postDetails,
+        integration
+      );
+      return zernioPollUntilPublished({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'facebook',
+        initialResponse: res,
+        fallbackUrl: 'https://www.facebook.com/',
+      });
+    }
     const [response] = await this.postPending(
       id,
       accessToken,
@@ -1100,6 +1208,18 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     postDetails: PostDetails<FacebookDto>[],
     integration: Integration
   ): Promise<PostResponse[]> {
+    if (isZernioToken(accessToken)) {
+      const [commentPost] = postDetails;
+      return zernioCreateComment({
+        providerIdentifier: this.identifier,
+        accessToken,
+        postId,
+        commentPostId: commentPost.id,
+        message: commentPost.message,
+        fallbackUrl: 'https://www.facebook.com/',
+      });
+    }
+
     const [commentPost] = postDetails;
     const replyToId = lastCommentId || postId;
 
@@ -1142,6 +1262,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     date: number,
     offset = 0
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioAnalytics(accessToken, date, offset);
+    }
+
     // offset moves the window back, its length stays `date` days
     // an earlier window ends the day before the current one starts
     const end = dayjs().subtract(offset ? offset + 1 : 0, 'day');
@@ -1206,6 +1330,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     postId: string,
     date: number
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioPostAnalytics(accessToken, postId);
+    }
+
     const today = dayjs().format('YYYY-MM-DD');
 
     // The stored id (releaseId) shape depends on the post type set in post():
@@ -1605,6 +1733,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async grantedScopes(integration: Integration) {
+    if (isZernioToken(integration.token)) {
+      return zernioGrantedScopes(integration.token, this.identifier);
+    }
+
     return FacebookProvider.metaGrantedScopes(integration.token);
   }
 
@@ -1650,6 +1782,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
   }
 
   async subscribeToAutomations(integration: Integration) {
+    if (isZernioToken(integration.token)) {
+      await zernioEnsureAutomationWebhook();
+      return;
+    }
+
     const subscribe = (fields: string[]) =>
       FacebookProvider.metaSubscribe(
         this.fetch.bind(this),
@@ -1672,6 +1809,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     integration: Integration,
     comment: AutomationComment
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioCommentExists(integration.token, comment);
+    }
+
     return FacebookProvider.metaCommentExists(
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
         comment.id
@@ -1694,6 +1835,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     comment: AutomationComment,
     message: string
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationReply(integration.token, comment, message);
+    }
+
     const { id } = await (
       await this.fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
@@ -1727,6 +1872,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     comment: AutomationComment,
     message: string
   ) {
+    if (isZernioToken(integration.token)) {
+      return zernioAutomationDm(integration.token, comment, message);
+    }
+
     // a private reply: one per comment, within 7 days of it
     const { message_id, recipient_id } = await (
       await this.fetch(

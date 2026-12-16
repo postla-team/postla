@@ -39,6 +39,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { isZernioProviderActive } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -126,6 +127,10 @@ export class IntegrationManager {
       return enabledList.includes(identifier);
     }
 
+    if (isZernioProviderActive(identifier)) {
+      return true;
+    }
+
     if (identifier === 'x') {
       const hasOAuth2 =
         Boolean(process.env.X_CLIENT_ID?.trim()) &&
@@ -156,6 +161,14 @@ export class IntegrationManager {
       return hasPageCreds || hasSharedCreds;
     }
 
+    if (identifier === 'instagram-standalone') {
+      const hasNative =
+        Boolean(process.env.INSTAGRAM_APP_ID?.trim()) &&
+        Boolean(process.env.INSTAGRAM_APP_SECRET?.trim());
+      const hasZernio = Boolean(process.env.ZERNIO_API_KEY?.trim());
+      return hasNative || hasZernio;
+    }
+
     const requiredKeys = IntegrationManager.PROVIDER_ENV_KEYS[identifier];
     if (!requiredKeys) {
       return true;
@@ -165,6 +178,10 @@ export class IntegrationManager {
   }
 
   getMissingEnvKeys(identifier: string): string[] {
+    if (isZernioProviderActive(identifier)) {
+      return [];
+    }
+
     if (identifier === 'x') {
       if (this.isProviderConfigured('x')) {
         return [];
@@ -184,6 +201,13 @@ export class IntegrationManager {
         return [];
       }
       return ['LINKEDIN_PAGE_CLIENT_ID', 'LINKEDIN_PAGE_CLIENT_SECRET'];
+    }
+
+    if (identifier === 'instagram-standalone') {
+      if (this.isProviderConfigured('instagram-standalone')) {
+        return [];
+      }
+      return ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'];
     }
 
     const requiredKeys = IntegrationManager.PROVIDER_ENV_KEYS[identifier];

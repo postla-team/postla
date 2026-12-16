@@ -38,6 +38,11 @@ import {
   Sections,
   SubscriptionException,
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import {
+  isZernioConfigured,
+  verifyZernioWebhookSignature,
+  zernioClient,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 export interface AutomationData {
   trigger: {
@@ -611,6 +616,218 @@ export class AutomationService {
     }
 
     return false;
+  }
+
+  verifyZernioWebhook(request: AutomationWebhookRequest): boolean {
+    if (!automationWebhooksEnabled() || !isZernioConfigured()) {
+      return false;
+    }
+
+    return verifyZernioWebhookSignature(
+      request.rawBody,
+      request.headers?.['x-zernio-signature']
+    );
+  }
+
+  private async resolveZernioAccountIds(
+    zernioAccountId: string,
+    payloadPlatformUserId?: string
+  ): Promise<string[]> {
+    const cacheKey = `zernio:acc_ids:${zernioAccountId}`;
+    const cached = await ioRedis.get(cacheKey).catch(() => null);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length) {
+          return parsed;
+        }
+      } catch (err) {}
+    }
+
+    const candidates = new Set<string>();
+    if (payloadPlatformUserId) {
+      candidates.add(String(payloadPlatformUserId));
+    }
+
+    try {
+      const account = await zernioClient.getAccount(zernioAccountId);
+      for (const id of [
+        account?.platformUserId,
+        account?.metadata?.instagramScopedId,
+        account?.metadata?.profileData?.extraData?.instagramScopedId,
+        account?._id,
+      ]) {
+        if (id) {
+          candidates.add(String(id));
+        }
+      }
+    } catch (err) {
+      candidates.add(zernioAccountId);
+    }
+
+    const list = Array.from(candidates);
+    if (list.length) {
+      await ioRedis
+        .set(cacheKey, JSON.stringify(list), 'EX', 3600)
+        .catch(() => {});
+    }
+    return list;
+  }
+
+  async processZernioWebhook(payload: any) {
+    if (!automationWebhooksEnabled()) {
+      return { received: true };
+    }
+
+    const eventName = String(payload?.event || '');
+    if (eventName !== 'comment.received' && eventName !== 'message.received') {
+      return { received: true };
+    }
+
+    const zernioAccountId = String(
+      payload?.account?.id ||
+        payload?.account?._id ||
+        payload?.data?.accountId ||
+        ''
+    ).trim();
+    if (!zernioAccountId) {
+      return { received: true };
+    }
+
+    const zernioPlatform = String(
+      payload?.account?.platform ||
+        payload?.comment?.platform ||
+        payload?.message?.platform ||
+        payload?.data?.platform ||
+        ''
+    )
+      .trim()
+      .toLowerCase();
+
+    const platforms =
+      zernioPlatform === 'instagram'
+        ? ['instagram-standalone', 'instagram']
+        : zernioPlatform === 'facebook'
+        ? ['facebook']
+        : [];
+    if (!platforms.length) {
+      return { received: true };
+    }
+
+    const channelPlatforms = platforms.filter(
+      (p) => !this._integrationManager.isHiddenProvider(p)
+    );
+    if (!channelPlatforms.length) {
+      return { received: true };
+    }
+
+    const candidateAccountIds = await this.resolveZernioAccountIds(
+      zernioAccountId,
+      payload?.account?.platformUserId
+    );
+    if (!candidateAccountIds.length) {
+      return { received: true };
+    }
+
+    let matchedAccountId = candidateAccountIds[0];
+    for (const candidateId of candidateAccountIds) {
+      const found = await this._automationRepository.getIntegrationsByInternalId(
+        channelPlatforms,
+        candidateId
+      );
+      if (found.length) {
+        matchedAccountId = candidateId;
+        break;
+      }
+    }
+
+    let event: AutomationEvent | null = null;
+    if (eventName === 'comment.received') {
+      const c = payload?.comment || payload?.data || {};
+      if (
+        c.isReply === true ||
+        Boolean(c.parentCommentId) ||
+        c.author?.isOwnAccount === true
+      ) {
+        return { received: true };
+      }
+
+      const commentId = String(c.id || c.commentId || '').trim();
+      const senderId = String(c.author?.id || '').trim();
+      const senderName = c.author?.username || c.author?.name;
+      const text = String(c.text || '');
+      const postIds = uniq(
+        [
+          payload?.post?.platformPostId,
+          c.platformPostId,
+          payload?.post?.id,
+          c.postId,
+        ]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean)
+      );
+
+      if (!commentId || !senderId || !postIds.length) {
+        return { received: true };
+      }
+
+      event = {
+        type: 'comment',
+        accountId: matchedAccountId,
+        postIds,
+        commentId,
+        senderId,
+        senderName,
+        text,
+      };
+    } else if (eventName === 'message.received') {
+      const m = payload?.message || payload?.data || {};
+      if (m.direction === 'outbound' || m.isOwnMessage === true) {
+        return { received: true };
+      }
+
+      const senderId = String(
+        m.sender?.id || m.from?.id || m.senderId || ''
+      ).trim();
+      const text = String(m.text || m.message || m.content || '');
+      if (!senderId || !text) {
+        return { received: true };
+      }
+
+      event = {
+        type: 'message',
+        accountId: matchedAccountId,
+        senderId,
+        text,
+      };
+    }
+
+    if (!event) {
+      return { received: true };
+    }
+
+    const cache = new Map<string, Promise<unknown>>();
+    const once: DeliveryCache = (key, load) => {
+      if (!cache.has(key)) {
+        cache.set(key, load());
+      }
+      return cache.get(key) as ReturnType<typeof load>;
+    };
+
+    try {
+      await this.processEvent(platforms, channelPlatforms, event, once);
+    } catch (err) {
+      if (this.isPermanentFailure(err)) {
+        console.error(
+          '[automations] dropped a Zernio event the database refused:',
+          (err as Error)?.message
+        );
+        return { received: true };
+      }
+      throw err;
+    }
+
+    return { received: true };
   }
 
   // the automation a comment triggers: the post's own one first, then one

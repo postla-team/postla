@@ -12,6 +12,13 @@ usepostla.com {
 	}
 	encode @compressible zstd gzip
 	reverse_proxy postiz:5000 {
+		# While the app container restarts on a deploy, hold requests until the
+		# backend answers again instead of returning 502 (nginx starts before it).
+		health_uri /api/
+		health_interval 1s
+		health_timeout 2s
+		lb_try_duration 60s
+		lb_try_interval 500ms
 		transport http {
 			read_timeout 900s
 			write_timeout 900s

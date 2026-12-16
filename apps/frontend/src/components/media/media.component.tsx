@@ -1064,17 +1064,17 @@ export const MultiMediaComponent: FC<{
   );
 
   const designMedia = useCallback(() => {
-    if (!!user?.tier?.ai && !dummy) {
+    if (!dummy) {
       modals.openModal({
         askClose: false,
         title: t('design_media', 'Design Media'),
-        size: '80%',
+        size: '92%',
         children: (close) => (
           <Polonto setMedia={changeMedia} closeModal={close} />
         ),
       });
     }
-  }, [changeMedia, t]);
+  }, [changeMedia, dummy, modals, t]);
 
   return (
     <>

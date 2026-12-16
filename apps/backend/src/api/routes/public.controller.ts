@@ -73,6 +73,37 @@ export class PublicController {
     return res.status(200).type('text/plain').send(verification);
   }
 
+  // Zernio-delivered comments and messages, signed with HMAC-SHA256
+  @Post('/automations/zernio')
+  async zernioAutomationWebhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Res() res: Response
+  ) {
+    if (!this._automationService.verifyZernioWebhook(req)) {
+      this._automationService.logRejectedWebhook().catch(() => {});
+      return res.status(403).send();
+    }
+
+    let payload: any;
+    try {
+      payload = JSON.parse(req.rawBody!.toString('utf8'));
+    } catch (err) {
+      return res.status(400).send();
+    }
+
+    try {
+      return res
+        .status(200)
+        .json(await this._automationService.processZernioWebhook(payload));
+    } catch (err) {
+      console.error(
+        '[automations] could not queue a Zernio webhook:',
+        (err as Error)?.message
+      );
+      return res.status(500).send();
+    }
+  }
+
   // Comments and messages of the channels, signed by the platform
   @Post('/automations/:platform')
   async automationWebhook(

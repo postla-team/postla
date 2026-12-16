@@ -29,6 +29,20 @@ import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/s
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+import {
+  ZERNIO_ERROR_PREFIX,
+  isZernioProviderActive,
+  isZernioToken,
+  zernioAnalytics,
+  zernioAuthenticate,
+  zernioCheckPostStatus,
+  zernioGenerateAuthUrl,
+  zernioMapMediaItems,
+  zernioPollUntilPublished,
+  zernioPostAnalytics,
+  zernioPublishPost,
+  zernioRefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 const clientAndYoutube = () => {
   const client = new google.auth.OAuth2({
@@ -296,6 +310,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
+    if (isZernioToken(refresh_token)) {
+      return zernioRefreshToken(this.identifier, 'YouTube', refresh_token);
+    }
+
     const { client, oauth2 } = clientAndYoutube();
     client.setCredentials({ refresh_token });
     const { credentials } = await client.refreshAccessToken();
@@ -319,6 +337,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   }
 
   async generateAuthUrl() {
+    if (isZernioProviderActive(this.identifier)) {
+      return zernioGenerateAuthUrl(this.identifier, 'youtube');
+    }
+
     const state = makeSecureId(7);
     const { client } = clientAndYoutube();
     return {
@@ -339,6 +361,13 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
+    if (
+      params.code?.startsWith(ZERNIO_ERROR_PREFIX) ||
+      isZernioToken(params.code)
+    ) {
+      return zernioAuthenticate('YouTube', params.code);
+    }
+
     const { client, oauth2 } = clientAndYoutube();
     const { tokens } = await client.getToken(params.code);
     client.setCredentials(tokens);
@@ -678,6 +707,37 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   ): Promise<PostResponse[]> {
     const [firstPost, ...comments] = postDetails;
 
+    if (isZernioToken(accessToken)) {
+      const { settings }: { settings: YoutubeSettingsDto } = firstPost;
+      const mediaItems = zernioMapMediaItems(firstPost?.media, {
+        videoThumbnailOverride: settings?.thumbnail?.path,
+      });
+      const tags = Array.isArray(settings?.tags)
+        ? settings.tags.map((t) => t?.label?.trim()).filter(Boolean)
+        : [];
+      const platformSpecificData: Record<string, any> = {
+        title: (settings?.title || '').slice(0, 100),
+        visibility:
+          (settings?.type as 'public' | 'private' | 'unlisted') || 'public',
+        madeForKids: settings?.selfDeclaredMadeForKids === 'yes',
+        ...(this.assetBoolean(settings?.made_with_ai)
+          ? { containsSyntheticMedia: true }
+          : {}),
+      };
+
+      return zernioPublishPost({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'youtube',
+        accessToken,
+        postId: firstPost.id,
+        content: firstPost?.message || '',
+        mediaItems,
+        tags,
+        platformSpecificData,
+        fallbackUrl: 'https://www.youtube.com/',
+      });
+    }
+
     const { settings }: { settings: YoutubeSettingsDto } = firstPost;
     const path = firstPost?.media?.[0]?.path!;
     const videoSize = await this.youtubeMediaSize(path);
@@ -759,6 +819,15 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio && (pendingData as any)?.zernioPostId) {
+      return zernioCheckPostStatus({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'youtube',
+        pendingData,
+        fallbackUrl: 'https://www.youtube.com/',
+      });
+    }
+
     // the upload is done, only the thumbnail is waiting for processing
     if (pendingData.videoId) {
       return this.youtubeProcessingStatus(accessToken, pendingData);
@@ -817,6 +886,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
+    if ((pendingData as any)?.zernio) {
+      return this.checkPostStatus(accessToken, pendingData, integration);
+    }
+
     let videoId = pendingData.videoId;
 
     if (!videoId) {
@@ -1016,6 +1089,15 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
       integration
     );
 
+    if (isZernioToken(accessToken)) {
+      return zernioPollUntilPublished({
+        providerIdentifier: this.identifier,
+        zernioPlatform: 'youtube',
+        initialResponse: response,
+        fallbackUrl: 'https://www.youtube.com/',
+      });
+    }
+
     if (response.status !== 'pending') {
       return [response];
     }
@@ -1074,6 +1156,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     date: number,
     offset = 0
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioAnalytics(accessToken, date, offset);
+    }
+
     try {
       // offset moves the window back, its length stays `date` days. Both
       // dates are inclusive, so an earlier window ends the day before.
@@ -1170,6 +1256,10 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     postId: string,
     date: number
   ): Promise<AnalyticsData[]> {
+    if (isZernioToken(accessToken)) {
+      return zernioPostAnalytics(accessToken, postId);
+    }
+
     const today = dayjs().format('YYYY-MM-DD');
 
     try {

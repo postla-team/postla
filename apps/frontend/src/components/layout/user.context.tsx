@@ -15,6 +15,9 @@ export const UserContext = createContext<
       publicApi: string;
       role: 'USER' | 'ADMIN' | 'SUPERADMIN';
       totalChannels: number;
+      extraMetaChannels?: number;
+      metaChannelsLimit?: number;
+      metaChannelsUsed?: number;
       monthlyPostsUsed?: number;
       isLifetime?: boolean;
       hasStripeCustomer?: boolean;
@@ -33,6 +36,9 @@ export const ContextWrapper: FC<{
     role: 'USER' | 'ADMIN' | 'SUPERADMIN';
     publicApi: string;
     totalChannels: number;
+    extraMetaChannels?: number;
+    metaChannelsLimit?: number;
+    metaChannelsUsed?: number;
     monthlyPostsUsed?: number;
   };
   children: ReactNode;

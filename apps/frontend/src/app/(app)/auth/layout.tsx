@@ -108,8 +108,8 @@ export default async function AuthLayout({
                     Multi-Channel Calendar
                   </div>
                   <div className="text-[13px] text-[#94A3B8] mt-[3px]">
-                    Plan and preview posts across 28+ social and chat networks
-                    from one unified timeline.
+                    Plan and preview posts for X, Threads, Bluesky, Mastodon,
+                    Telegram and Discord on one unified timeline.
                   </div>
                 </div>
               </div>

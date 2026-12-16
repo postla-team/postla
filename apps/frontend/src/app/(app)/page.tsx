@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Postla — Schedule smarter. Publish everywhere.',
     description:
-      'Plan, preview, upload YouTube videos, and schedule social media posts across 28+ platforms from one workspace.',
+      'Plan, preview, upload YouTube videos, and schedule social media posts to X, Threads, Bluesky, Mastodon, Telegram and Discord from one workspace.',
     type: 'website',
   },
 };

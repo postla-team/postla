@@ -192,6 +192,27 @@ export abstract class PaymentProviderAbstract {
   async syncCustomerEmailsAfterSwitch(
     accounts: { id: string; email: string }[]
   ): Promise<void> {}
+
+  getAvailableMetaAddons(): {
+    monthly: boolean;
+    yearly: boolean;
+    mode: 'units' | 'seats';
+  } {
+    return { monthly: false, yearly: false, mode: 'units' };
+  }
+
+  async purchaseMetaAddon(
+    organizationId: string,
+    userId: string,
+    quantity: number,
+    period: 'MONTHLY' | 'YEARLY'
+  ): Promise<{
+    url?: string;
+    updated?: boolean;
+    extraMetaChannels?: number;
+  }> {
+    return this.notSupported();
+  }
 }
 
 export interface PaymentProviderParams {

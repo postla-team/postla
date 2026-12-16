@@ -20,6 +20,7 @@ import {
   setCurrentUserEmail,
 } from '@gitroom/frontend/components/early-access/early-access.modal';
 import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+import { POSTLA_CONTACT_EMAIL } from '@gitroom/frontend/components/legal/legal.shell';
 
 const CheckIcon: FC<{ muted?: boolean }> = ({ muted }) => (
   <svg
@@ -197,6 +198,22 @@ export const PricingPage: FC<{
               </button>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Instagram, Facebook & YouTube account limit notice */}
+      <div className="rounded-[14px] bg-newBgColorInner/70 border border-newBorder px-[18px] py-[12px] flex flex-col gap-[4px] text-[12.5px]">
+        <div className="font-[600] text-newTextColor">
+          {t(
+            'billing_meta_limit_notice_title',
+            'Instagram, Facebook ve YouTube hesap sınırları hakkında bilgilendirme'
+          )}
+        </div>
+        <div className="text-textItemBlur">
+          {t(
+            'billing_meta_limit_notice_body',
+            'Instagram, Facebook ve YouTube kanalları için şu anda geçerli olan hesap sınırları geçicidir. İşletme kuruluşu tamamlandıktan ve ilgili platformların gerekli onayları alındıktan sonra (YouTube API incelemesi ile Instagram ve Facebook API erişimi) bu sınırlar kaldırılacaktır. Kaldırılma tarihi, söz konusu onay süreçlerinin sonuçlanmasına bağlıdır ve sitemiz üzerinden duyurulacaktır.'
+          )}
         </div>
       </div>
 
@@ -501,6 +518,12 @@ export const PricingPage: FC<{
             >
               Data Deletion
             </Link>
+            <a
+              href={`mailto:${POSTLA_CONTACT_EMAIL}`}
+              className="underline hover:text-[#34D399] transition-colors"
+            >
+              {POSTLA_CONTACT_EMAIL}
+            </a>
           </div>
         </div>
       </footer>

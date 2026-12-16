@@ -4,22 +4,37 @@ import {
   POSTLA_REPO_URL,
 } from '@gitroom/frontend/components/legal/legal.shell';
 
-const LIVE_PLATFORMS = [
+const SUPPORTED_PLATFORMS = [
   { name: 'X', icon: '/icons/platforms/x.png' },
   { name: 'Threads', icon: '/icons/platforms/threads.png' },
   { name: 'Bluesky', icon: '/icons/platforms/bluesky.png' },
   { name: 'Mastodon', icon: '/icons/platforms/mastodon.png' },
   { name: 'Telegram', icon: '/icons/platforms/telegram.png' },
   { name: 'Discord', icon: '/icons/platforms/discord.png' },
-] as const;
-
-const COMING_SOON_PLATFORMS = [
   { name: 'YouTube', icon: '/icons/platforms/youtube.png' },
   { name: 'Instagram', icon: '/icons/platforms/instagram.png' },
   { name: 'Facebook', icon: '/icons/platforms/facebook.png' },
   { name: 'TikTok', icon: '/icons/platforms/tiktok.png' },
   { name: 'LinkedIn', icon: '/icons/platforms/linkedin.png' },
   { name: 'Pinterest', icon: '/icons/platforms/pinterest.png' },
+  { name: 'Reddit', icon: '/icons/platforms/reddit.png' },
+  { name: 'Google My Business', icon: '/icons/platforms/gmb.png' },
+  { name: 'Slack', icon: '/icons/platforms/slack.png' },
+  { name: 'Dribbble', icon: '/icons/platforms/dribbble.png' },
+  { name: 'Twitch', icon: '/icons/platforms/twitch.png' },
+  { name: 'Kick', icon: '/icons/platforms/kick.png' },
+  { name: 'Lemmy', icon: '/icons/platforms/lemmy.png' },
+  { name: 'Farcaster', icon: '/icons/platforms/wrapcast.png' },
+  { name: 'Nostr', icon: '/icons/platforms/nostr.png' },
+  { name: 'Medium', icon: '/icons/platforms/medium.png' },
+  { name: 'Dev.to', icon: '/icons/platforms/devto.png' },
+  { name: 'Hashnode', icon: '/icons/platforms/hashnode.png' },
+  { name: 'WordPress', icon: '/icons/platforms/wordpress.png' },
+  { name: 'ListMonk', icon: '/icons/platforms/listmonk.png' },
+  { name: 'Whop', icon: '/icons/platforms/whop.png' },
+  { name: 'Skool', icon: '/icons/platforms/skool.png' },
+  { name: 'MeWe', icon: '/icons/platforms/mewe.png' },
+  { name: 'Tumblr', icon: '/icons/platforms/tumblr.png' },
 ] as const;
 
 const SHOWCASE = [
@@ -46,7 +61,8 @@ const SHOWCASE = [
 const MORE_FEATURES = [
   {
     title: 'Analytics',
-    description: 'Views and engagement for each connected channel.',
+    description:
+      'Post stats for X, Threads, Bluesky and Mastodon. Channel charts for X and Threads.',
   },
   {
     title: 'Köpük, your AI assistant',
@@ -69,7 +85,7 @@ const WORKFLOW_STEPS = [
     step: '2',
     title: 'Connect your channels',
     description:
-      'Sign in to each network through its official login. Postla never sees your passwords.',
+      'Approve access on the network itself, or add our bot on Telegram. For Bluesky, use an app password you can revoke any time.',
   },
   {
     step: '3',
@@ -240,34 +256,18 @@ export function LandingPage({
             </Link>
           </div>
 
-          <div className="flex flex-col items-center gap-[12px] pt-[6px]">
-            <div className="flex flex-wrap items-center justify-center gap-[14px]">
-              {LIVE_PLATFORMS.map((platform) => (
-                <img
-                  key={platform.name}
-                  src={platform.icon}
-                  alt={platform.name}
-                  title={platform.name}
-                  width={28}
-                  height={28}
-                  className="w-[28px] h-[28px] rounded-[6px] object-contain"
-                />
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-[8px] text-[13px] text-[#64748B]">
-              <span>Coming soon:</span>
-              {COMING_SOON_PLATFORMS.map((platform) => (
-                <img
-                  key={platform.name}
-                  src={platform.icon}
-                  alt={`${platform.name} (coming soon)`}
-                  title={`${platform.name} (coming soon)`}
-                  width={18}
-                  height={18}
-                  className="w-[18px] h-[18px] rounded-[4px] object-contain opacity-50 grayscale"
-                />
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-[10px] max-w-[800px] pt-[6px]">
+            {SUPPORTED_PLATFORMS.map((platform) => (
+              <img
+                key={platform.name}
+                src={platform.icon}
+                alt={platform.name}
+                title={platform.name}
+                width={36}
+                height={36}
+                className="w-[36px] h-[36px] rounded-[8px] object-contain"
+              />
+            ))}
           </div>
 
           <div className="relative w-full mt-[28px]">
