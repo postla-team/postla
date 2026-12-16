@@ -5,7 +5,8 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { MenuItem } from '@gitroom/frontend/components/new-layout/menu-item';
-import { POSTLA_CONTACT_EMAIL } from '@gitroom/frontend/components/legal/legal.shell';
+import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { SupportForm } from '@gitroom/frontend/components/layout/support.form';
 
 interface MenuItemInterface {
   name: string;
@@ -21,6 +22,7 @@ interface MenuItemInterface {
 export const useMenuItem = () => {
   const { isGeneral, automations } = useVariables();
   const t = useT();
+  const modals = useModals();
 
   const firstMenu = [
     {
@@ -277,8 +279,15 @@ export const useMenuItem = () => {
           />
         </svg>
       ),
-      path: `mailto:${POSTLA_CONTACT_EMAIL}`,
+      // opens a form instead of a page, the path only has to match no route
+      path: '#support',
       role: ['ADMIN', 'USER', 'SUPERADMIN'],
+      onClick: () =>
+        modals.openModal({
+          title: t('support', 'Support'),
+          withCloseButton: true,
+          children: <SupportForm />,
+        }),
     },
     {
       name: 'AGPL-3.0',

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { escape } from 'lodash';
 import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/prisma/notifications/notifications.repository';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
@@ -113,5 +114,31 @@ export class NotificationService {
 
   hasEmailProvider() {
     return this._emailService.hasProvider();
+  }
+
+  async sendSupportMessage(from: string, subject: string, message: string) {
+    // without a sender the mail is dropped later with only a log line
+    if (
+      !this.hasEmailProvider() ||
+      !process.env.EMAIL_FROM_ADDRESS ||
+      !process.env.EMAIL_FROM_NAME
+    ) {
+      return false;
+    }
+
+    const queued = await this._emailService.sendEmail(
+      process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'support@usepostla.com',
+      // the mail template places the subject inside its HTML as it is
+      `[Support] ${subject.replace(/[<>\r\n]+/g, ' ')}`,
+      `<p>From: ${escape(from)}</p><p style="white-space: pre-wrap">${escape(
+        message
+      )}</p>`,
+      'top',
+      // some sign-in providers store an id in place of an email address
+      from.includes('@') ? from : undefined
+    );
+
+    // nothing is returned while Temporal is not connected
+    return !!queued;
   }
 }

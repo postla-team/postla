@@ -7,7 +7,12 @@ import {
   Query,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { ThrottlerUserGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
+import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { SupportMessageDto } from '@gitroom/nestjs-libraries/dtos/users/support.message.dto';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { sign } from 'jsonwebtoken';
 import { Organization, Provider, User } from '@prisma/client';
@@ -57,8 +62,25 @@ export class UsersController {
     private _trackService: TrackService,
     private _postsService: PostsService,
     private _byokAiService: ByokAiService,
-    private _integrationService: IntegrationService
+    private _integrationService: IntegrationService,
+    private _notificationService: NotificationService
   ) {}
+
+  @Post('/support')
+  @UseGuards(ThrottlerUserGuard)
+  @Throttle({ default: { limit: 5, ttl: 3600000 } })
+  async sendSupportMessage(
+    @GetUserFromRequest() user: User,
+    @Body() body: SupportMessageDto
+  ) {
+    return {
+      sent: await this._notificationService.sendSupportMessage(
+        user.email,
+        body.subject,
+        body.message
+      ),
+    };
+  }
 
   @Get('/chatbase-token')
   async getChatbaseToken(

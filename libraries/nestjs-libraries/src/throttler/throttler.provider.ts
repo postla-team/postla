@@ -48,3 +48,14 @@ export class ThrottlerRealIpGuard extends ThrottlerGuard {
     return forwarded.split(',')[0].trim() || req.ip;
   }
 }
+
+// route-level guard for signed-in endpoints, keyed by the account so that a
+// changed client address does not reset the limit
+@Injectable()
+export class ThrottlerUserGuard extends ThrottlerGuard {
+  protected override async getTracker(
+    req: Record<string, any>
+  ): Promise<string> {
+    return 'user_' + req.user.id;
+  }
+}
