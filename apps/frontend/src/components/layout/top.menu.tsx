@@ -5,6 +5,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { MenuItem } from '@gitroom/frontend/components/new-layout/menu-item';
+import { POSTLA_CONTACT_EMAIL } from '@gitroom/frontend/components/legal/legal.shell';
 
 interface MenuItemInterface {
   name: string;
@@ -255,6 +256,28 @@ export const useMenuItem = () => {
         </svg>
       ),
       path: '/settings',
+      role: ['ADMIN', 'USER', 'SUPERADMIN'],
+    },
+    {
+      name: t('support', 'Support'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M3 7L12 13L21 7M5 19H19C20.1046 19 21 18.1046 21 17V7C21 5.89543 20.1046 5 19 5H5C3.89543 5 3 5.89543 3 7V17C3 18.1046 3.89543 19 5 19Z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: `mailto:${POSTLA_CONTACT_EMAIL}`,
       role: ['ADMIN', 'USER', 'SUPERADMIN'],
     },
     {

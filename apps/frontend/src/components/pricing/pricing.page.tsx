@@ -20,6 +20,7 @@ import {
   setCurrentUserEmail,
 } from '@gitroom/frontend/components/early-access/early-access.modal';
 import { ProBadge } from '@gitroom/frontend/components/early-access/pro-badge';
+import { POSTLA_CONTACT_EMAIL } from '@gitroom/frontend/components/legal/legal.shell';
 
 const CheckIcon: FC<{ muted?: boolean }> = ({ muted }) => (
   <svg
@@ -517,6 +518,12 @@ export const PricingPage: FC<{
             >
               Data Deletion
             </Link>
+            <a
+              href={`mailto:${POSTLA_CONTACT_EMAIL}`}
+              className="underline hover:text-[#34D399] transition-colors"
+            >
+              {POSTLA_CONTACT_EMAIL}
+            </a>
           </div>
         </div>
       </footer>
