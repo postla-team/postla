@@ -199,10 +199,7 @@ export class MediaRepository {
     return mediaCount > 0 || postCount > 0 || integrationCount > 0;
   }
 
-  async getOrgIdsWithOldVideos(
-    minCutoffDate: Date,
-    limit = 200
-  ): Promise<string[]> {
+  async getOrgIdsWithOldVideos(minCutoffDate: Date): Promise<string[]> {
     const rows = await this._media.model.media.findMany({
       where: {
         deletedAt: null,
@@ -218,7 +215,6 @@ export class MediaRepository {
       select: {
         organizationId: true,
       },
-      take: limit,
     });
     return rows.map((r) => r.organizationId);
   }
@@ -226,7 +222,8 @@ export class MediaRepository {
   async findCleanupCandidateVideos(
     orgId: string,
     cutoffDate: Date,
-    limit = 50
+    limit = 50,
+    skip = 0
   ) {
     const rows = await this._media.model.media.findMany({
       where: {
@@ -243,9 +240,8 @@ export class MediaRepository {
           { path: { endsWith: '.mov', mode: 'insensitive' } },
         ],
       },
-      orderBy: {
-        createdAt: 'asc',
-      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      skip,
       take: limit,
       select: {
         id: true,

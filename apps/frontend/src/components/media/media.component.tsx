@@ -704,7 +704,7 @@ export const MediaBox: FC<{
                 )}
               />
               <span className="text-[11.5px]">
-                {`${t('media_retention_prefix', 'Yayınlanan videolar')} ${storage.retentionDays} ${t('media_retention_suffix', 'gün saklanır')}`}
+                {`${t('media_retention_prefix', 'Yayınlanan videolar')} ${storage.retentionDays} ${t('media_retention_suffix', 'gün saklanır')} · ${t('media_retention_other_files', 'Diğer dosyalar otomatik silinmez')}`}
               </span>
               {storage.tier !== 'ULTIMATE' && (
                 <button
