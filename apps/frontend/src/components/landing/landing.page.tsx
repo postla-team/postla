@@ -99,19 +99,25 @@ const GOOGLE_SCOPE_GROUPS = [
     title: 'Channel & Profile Identification',
     scopes: ['userinfo.profile', 'userinfo.email', 'youtube.readonly'],
     purpose:
-      'Used to identify the Google account you sign in with and display your connected YouTube channel name, avatar, and channel metadata inside Postla.',
+      'Used to identify the Google account you sign in with, display your connected YouTube channel name and avatar inside Postla, and read the processing status and statistics of videos you published through Postla.',
   },
   {
-    title: 'Video Upload & Channel Management',
-    scopes: ['youtube.upload', 'youtube', 'youtube.force-ssl'],
+    title: 'Video Upload',
+    scopes: ['youtube.upload'],
     purpose:
-      'Used exclusively when you schedule or publish a video, update video metadata (title, description, tags, thumbnail, privacy status), or post comments on videos you manage.',
+      'Used exclusively when you schedule or publish a video: Postla uploads it and sets the title, description, tags, privacy status, and thumbnail you chose. Postla does not edit or delete videos already on your channel, and does not read or post comments.',
   },
   {
     title: 'Channel & Video Analytics',
     scopes: ['yt-analytics.readonly'],
     purpose:
       'Used to fetch read-only YouTube channel and video performance metrics (views, watch time, subscriber changes, and engagement) for your Postla Analytics dashboard.',
+  },
+  {
+    title: 'Business Profile Posts & Insights',
+    scopes: ['business.manage'],
+    purpose:
+      'Used to list the business locations you manage so you can pick one, publish the Business Profile posts you schedule, and read that location\'s performance metrics (website clicks, calls, direction requests, Maps impressions). Postla does not change your business information or read or reply to reviews.',
   },
 ] as const;
 
@@ -366,15 +372,16 @@ export function LandingPage({
           <div className="rounded-[20px] bg-[#10161F] border border-[#1E293B] p-[24px] sm:p-[34px] flex flex-col gap-[24px]">
             <div className="flex flex-col gap-[10px]">
               <span className="inline-flex self-start items-center px-[10px] py-[4px] rounded-full bg-[#0F3D36] border border-[#14B8A6]/30 text-[#5EEAD4] text-[11px] font-[600] tracking-[0.06em]">
-                GOOGLE &amp; YOUTUBE API DATA TRANSPARENCY
+                GOOGLE, YOUTUBE &amp; BUSINESS PROFILE API DATA TRANSPARENCY
               </span>
               <h2 className="text-[24px] sm:text-[30px] font-[700] tracking-[-0.02em] text-[#F8FAFC]">
-                How Postla Uses Google &amp; YouTube Permissions
+                How Postla Uses Google, YouTube &amp; Business Profile Permissions
               </h2>
               <p className="text-[14px] leading-[1.65] text-[#CBD5E1] max-w-[820px]">
-                When you sign in with Google or connect a YouTube channel,
-                Postla requests only the permissions needed to deliver user-initiated
-                YouTube publishing and analytics inside your workspace. Postla&apos;s
+                When you sign in with Google, connect a YouTube channel, or
+                connect a Google Business Profile location, Postla requests only
+                the permissions needed to deliver user-initiated publishing and
+                analytics inside your workspace. Postla&apos;s
                 use and transfer to any other app of information received from
                 Google APIs adheres to the{' '}
                 <a
@@ -389,7 +396,7 @@ export function LandingPage({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-[16px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-[16px]">
               {GOOGLE_SCOPE_GROUPS.map((group) => (
                 <div
                   key={group.title}

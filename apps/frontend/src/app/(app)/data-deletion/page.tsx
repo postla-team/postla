@@ -18,13 +18,13 @@ export default function DataDeletionPage() {
       active="data-deletion"
       title="User Data Deletion Instructions"
       subtitle="How to disconnect connected social channels, revoke OAuth permissions, and permanently delete your Postla account and stored data."
-      lastUpdated="December 4, 2026"
+      lastUpdated="December 18, 2026"
     >
       <LegalSection title="1. Disconnect a Social Channel Inside Postla (Immediate)">
         <p>
           You can remove any connected Facebook Page, Instagram, Threads,
-          TikTok, YouTube, X, Pinterest, or Bluesky channel directly inside your
-          workspace:
+          TikTok, YouTube, Google Business Profile, X, Pinterest, or Bluesky
+          channel directly inside your workspace:
         </p>
         <ol className="list-decimal pl-[20px] flex flex-col gap-[6px]">
           <li>Sign in to your Postla workspace.</li>
@@ -37,8 +37,13 @@ export default function DataDeletionPage() {
           </li>
         </ol>
         <p>
-          This immediately deletes the channel integration and its AES-256
-          encrypted OAuth access and refresh tokens from Postla.
+          This immediately disconnects the channel: Postla stops using its
+          OAuth tokens, cancels its scheduled posts, and removes it from your
+          workspace. The deactivated channel record, including its AES-256
+          encrypted OAuth access and refresh tokens, is permanently erased when
+          you complete a full deletion request (step 3 below). To cut off
+          access at the source right away, also revoke Postla on the platform
+          itself (step 2).
         </p>
       </LegalSection>
 
@@ -59,7 +64,7 @@ export default function DataDeletionPage() {
             <strong>Postla Threads</strong>.
           </li>
           <li>
-            <strong>Google / YouTube:</strong> Visit{' '}
+            <strong>Google / YouTube / Business Profile:</strong> Visit{' '}
             <a
               href="https://myaccount.google.com/permissions"
               target="_blank"
@@ -68,7 +73,8 @@ export default function DataDeletionPage() {
             >
               Google Account Permissions
             </a>{' '}
-            and remove access for <strong>Postla</strong>.
+            and remove access for <strong>Postla</strong>, or for{' '}
+            <strong>Zernio</strong> if the channel was connected through it.
           </li>
           <li>
             <strong>TikTok, X &amp; Pinterest:</strong> Open each

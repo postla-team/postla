@@ -82,6 +82,8 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 200; // YouTube has strict upload quotas
   identifier = 'youtube';
   name = 'YouTube';
+  toolTip =
+    'The Google account you sign in with must have a YouTube channel. For a Brand Account channel, pick the Brand Account in the Google account chooser (you need to be its owner or manager)';
   isBetweenSteps = true;
   // The Analytics API has no lookback limit, so the previous period loads too
   analyticsPreviousPeriod = true;
@@ -89,8 +91,6 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email',
-    'https://www.googleapis.com/auth/youtube',
-    'https://www.googleapis.com/auth/youtube.force-ssl',
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/youtube.upload',
     'https://www.googleapis.com/auth/yt-analytics.readonly',
