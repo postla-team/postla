@@ -50,6 +50,15 @@ function formatAgentReplyText(raw: string): string {
     .trim();
 }
 
+// the agent reads "tomorrow at 10" in this zone; the server drops an invalid one
+function deviceTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function AgentScreen() {
   const { colors } = useTheme();
   const { t } = useI18n();
@@ -204,6 +213,7 @@ export default function AgentScreen() {
           message: text,
           threadId,
           integrations: selectedIntegrationsPayload,
+          timezone: deviceTimezone(),
         },
         {
           onMeta: (nextThreadId) => {

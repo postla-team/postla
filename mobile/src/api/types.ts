@@ -154,3 +154,23 @@ export interface ChannelPostAnalytics {
     ratio?: number;
   }>;
 }
+
+export interface CustomSpecialDay {
+  id: string;
+  name: string;
+  date: string;
+  repeatYearly: boolean;
+}
+
+export interface CreateCustomSpecialDayPayload {
+  name: string;
+  date: string;
+  repeatYearly: boolean;
+}
+
+export interface EmailNotificationSettings {
+  sendSuccessEmails: boolean;
+  sendFailureEmails: boolean;
+  sendStreakEmails: boolean;
+  sendSpecialDayEmails: boolean;
+}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -36,7 +36,12 @@ export default function ComposeScreen() {
   const { language, t } = useI18n();
   const { apiUrl } = useAuth();
   const router = useRouter();
-  const { initialCaption } = useLocalSearchParams<{ initialCaption?: string }>();
+  const { initialCaption, initialDate } = useLocalSearchParams<{
+    initialCaption?: string;
+    initialDate?: string;
+  }>();
+  // a date chosen from the calendar wins over the next free slot
+  const dateFromParamsRef = useRef(false);
 
   const [channels, setChannels] = useState<IntegrationChannel[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -68,7 +73,7 @@ export default function ComposeScreen() {
       if (active.length === 1) {
         setSelectedIds([active[0].id]);
       }
-      if (slot?.date) {
+      if (slot?.date && !dateFromParamsRef.current) {
         const parsed = new Date(slot.date);
         if (!Number.isNaN(parsed.getTime())) {
           setScheduleDate(parsed);
@@ -84,6 +89,17 @@ export default function ComposeScreen() {
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
+
+  useEffect(() => {
+    if (typeof initialDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(initialDate)) {
+      return;
+    }
+    const morning = dayjs(`${initialDate}T10:00`);
+    const soonest = dayjs().add(1, 'hour').startOf('minute');
+    dateFromParamsRef.current = true;
+    setMode('schedule');
+    setScheduleDate((morning.isBefore(soonest) ? soonest : morning).toDate());
+  }, [initialDate]);
 
   useEffect(() => {
     if (typeof initialCaption === 'string' && initialCaption.trim()) {

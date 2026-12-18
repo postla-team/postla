@@ -12,9 +12,38 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeMode, useTheme } from '@/theme/ThemeContext';
 import { useI18n } from '@/i18n/I18nContext';
-import { LANGUAGE_OPTIONS } from '@/i18n/translations';
+import { LANGUAGE_OPTIONS, TranslationKey } from '@/i18n/translations';
 import { useAuth } from '@/context/AuthContext';
 import { postlaApi } from '@/api/client';
+
+const SHORTCUTS: Array<{
+  route:
+    | '/analytics'
+    | '/notifications'
+    | '/special-days'
+    | '/email-notifications'
+    | '/support';
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: TranslationKey;
+}> = [
+  { route: '/analytics', icon: 'stats-chart-outline', label: 'analytics_title' },
+  {
+    route: '/notifications',
+    icon: 'notifications-outline',
+    label: 'notifications_title',
+  },
+  {
+    route: '/special-days',
+    icon: 'sparkles-outline',
+    label: 'special_days_settings',
+  },
+  {
+    route: '/email-notifications',
+    icon: 'mail-outline',
+    label: 'email_notifications_title',
+  },
+  { route: '/support', icon: 'help-buoy-outline', label: 'support_title' },
+];
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
@@ -235,65 +264,34 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        {/* Analytics Shortcut */}
-        <Pressable
-          onPress={() => router.push('/analytics')}
-          style={[
-            styles.card,
-            styles.shortcutRow,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              marginTop: 18,
-            },
-          ]}
-        >
-          <View style={styles.shortcutLeft}>
+        {/* Shortcuts */}
+        {SHORTCUTS.map((item, idx) => (
+          <Pressable
+            key={item.route}
+            onPress={() => router.push(item.route)}
+            style={[
+              styles.card,
+              styles.shortcutRow,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                marginTop: idx === 0 ? 18 : 10,
+              },
+            ]}
+          >
+            <View style={styles.shortcutLeft}>
+              <Ionicons name={item.icon} size={18} color={colors.accent} />
+              <Text style={[styles.orgName, { color: colors.text }]}>
+                {t(item.label)}
+              </Text>
+            </View>
             <Ionicons
-              name="stats-chart-outline"
+              name="chevron-forward"
               size={18}
-              color={colors.accent}
+              color={colors.textMuted}
             />
-            <Text style={[styles.orgName, { color: colors.text }]}>
-              {t('analytics_title')}
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color={colors.textMuted}
-          />
-        </Pressable>
-
-        {/* Notifications Shortcut */}
-        <Pressable
-          onPress={() => router.push('/notifications')}
-          style={[
-            styles.card,
-            styles.shortcutRow,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              marginTop: 10,
-            },
-          ]}
-        >
-          <View style={styles.shortcutLeft}>
-            <Ionicons
-              name="notifications-outline"
-              size={18}
-              color={colors.accent}
-            />
-            <Text style={[styles.orgName, { color: colors.text }]}>
-              {t('notifications_title')}
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color={colors.textMuted}
-          />
-        </Pressable>
+          </Pressable>
+        ))}
 
         {/* Server Info */}
         <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>
