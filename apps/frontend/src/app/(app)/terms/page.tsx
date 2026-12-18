@@ -143,7 +143,9 @@ export default function TermsOfServicePage() {
           >
             User Data Deletion
           </Link>{' '}
-          instructions. For questions regarding these Terms, contact{' '}
+          instructions. Postla is operated by Adem Muhammed Erdam, based in
+          Maltepe, İstanbul, Türkiye. For questions regarding these Terms,
+          contact{' '}
           <a
             href={`mailto:${POSTLA_CONTACT_EMAIL}`}
             className="text-[#5EEAD4] underline hover:text-[#99F6E4]"

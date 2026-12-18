@@ -32,8 +32,9 @@ export default function PrivacyPolicyPage() {
           </a>
           . This Privacy Policy explains what information we collect when you
           use Postla, how we process it, and the controls you have over your
-          data. Postla is the data controller of the personal information
-          described here and can be reached at{' '}
+          data. Postla is operated by Adem Muhammed Erdam, based in Maltepe,
+          İstanbul, Türkiye, who is the data controller of the personal
+          information described here and can be reached at{' '}
           <a
             href={`mailto:${POSTLA_CONTACT_EMAIL}`}
             className="text-[#5EEAD4] underline hover:text-[#99F6E4]"
