@@ -66,10 +66,11 @@ export default function CalendarScreen() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const loadPosts = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) {
+    // silent: a background reload that shows no spinner
+    async (isRefresh = false, silent = false) => {
+      if (isRefresh && !silent) {
         setRefreshing(true);
-      } else {
+      } else if (!silent) {
         setLoading(true);
       }
       setError(null);
@@ -95,6 +96,9 @@ export default function CalendarScreen() {
   const reloadSpecialDays = specialDays.reload;
   // the hook loads on mount, so only later focuses reload
   const focusedOnceRef = useRef(false);
+  // a post edited on its own screen shows when the calendar is back in focus
+  const loadPostsRef = useRef(loadPosts);
+  loadPostsRef.current = loadPosts;
 
   useFocusEffect(
     useCallback(() => {
@@ -105,6 +109,7 @@ export default function CalendarScreen() {
       // the special day settings can change on their own screen
       if (focusedOnceRef.current) {
         reloadSpecialDays();
+        loadPostsRef.current(false, true);
       }
       focusedOnceRef.current = true;
     }, [reloadSpecialDays])
@@ -717,6 +722,32 @@ export default function CalendarScreen() {
                 </ScrollView>
 
                 <View style={styles.modalActions}>
+                  {(activePost.state === 'QUEUE' || activePost.state === 'DRAFT') &&
+                  activePost.group ? (
+                    <Pressable
+                      disabled={actionLoading}
+                      onPress={() => {
+                        const editGroup = activePost.group;
+                        setActivePost(null);
+                        router.push({
+                          pathname: '/edit-post',
+                          params: { group: editGroup },
+                        });
+                      }}
+                      style={[
+                        styles.sheetBtn,
+                        {
+                          backgroundColor: colors.surfaceAlt,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="create-outline" size={16} color={colors.text} />
+                      <Text style={[styles.sheetBtnText, { color: colors.text }]}>
+                        {t('edit_post')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   {activePost.state === 'QUEUE' ? (
                     <>
                       <Pressable

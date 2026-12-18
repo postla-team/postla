@@ -78,9 +78,14 @@ export interface CreatePostPayload {
   tags: Array<{ value: string; label: string }>;
   posts: Array<{
     integration: { id: string };
+    // set when an existing post is saved again
+    group?: string;
+    automationId?: string;
     value: Array<{
+      id?: string;
       content: string;
-      image: Array<{ id?: string; path: string }>;
+      delay?: number;
+      image: Array<{ id?: string; path: string; [key: string]: unknown }>;
     }>;
     settings: {
       __type: string;
@@ -173,4 +178,30 @@ export interface EmailNotificationSettings {
   sendFailureEmails: boolean;
   sendStreakEmails: boolean;
   sendSpecialDayEmails: boolean;
+}
+
+export interface EditorPostValue {
+  id: string;
+  content: string;
+  delay?: number | null;
+  state: string;
+  publishDate: string;
+  intervalInDays?: number | null;
+  image: Array<{ id?: string; path: string; [key: string]: unknown }>;
+  tags?: Array<{ tag: { id: string; name: string } }>;
+  integration?: {
+    id: string;
+    name: string;
+    picture?: string;
+    providerIdentifier: string;
+  };
+}
+
+// GET /posts/group/:group, the shape the web editor opens
+export interface EditorPostGroup {
+  group: string;
+  integration: string;
+  settings: { __type?: string; automationId?: string; [key: string]: unknown };
+  posts: EditorPostValue[];
+  siblings?: unknown[];
 }

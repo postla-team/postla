@@ -249,6 +249,17 @@ export const translations = {
     support_message_sent: "Mesajınız gönderildi. Yanıtı e-posta ile alacaksınız.",
     support_send_failed: "Mesajınız gönderilemedi. Lütfen bize e-posta yazın.",
     support_or_email: "Ya da şu adrese yazın:",
+    // Edit post
+    edit_post: "Düzenle",
+    edit_post_title: "Gönderiyi Düzenle",
+    edit_post_saved: "Gönderi güncellendi.",
+    edit_post_not_found: "Gönderi bulunamadı. Silinmiş olabilir.",
+    edit_post_recurring: "Bu gönderi tekrarlanıyor. Tekrar ayarını korumak için web sitesinde düzenleyin.",
+    edit_post_not_editable: "Yalnızca planlanmış ve taslak gönderiler düzenlenebilir.",
+    edit_post_siblings_note: "Bu gönderi başka kanallarla birlikte oluşturuldu. Değişiklik yalnızca bu kanala uygulanır.",
+    edit_post_thread_note: "Bu bir zincir gönderi. Burada yalnızca ilk mesaj düzenlenir, diğerleri aynen kalır.",
+    edit_post_formatting_note: "Metni değiştirirseniz biçimlendirme (kalın, bağlantı vb.) kaldırılır. Yalnızca tarihi değiştirmek onu korur.",
+    edit_post_past_date: "Lütfen ileri bir tarih ve saat seçin.",
   },
   en: {
     // Common
@@ -487,6 +498,17 @@ export const translations = {
     support_message_sent: "Your message was sent. We reply by email.",
     support_send_failed: "Your message could not be sent. Please email us instead.",
     support_or_email: "Or email us at",
+    // Edit post
+    edit_post: "Edit",
+    edit_post_title: "Edit Post",
+    edit_post_saved: "Post updated.",
+    edit_post_not_found: "Post not found. It may have been deleted.",
+    edit_post_recurring: "This post repeats. Edit it on the website to keep its repeat setting.",
+    edit_post_not_editable: "Only scheduled posts and drafts can be edited.",
+    edit_post_siblings_note: "This post was created together with other channels. The change applies to this channel only.",
+    edit_post_thread_note: "This is a thread. Only the first message is edited here, the others stay as they are.",
+    edit_post_formatting_note: "Changing the text removes its formatting (bold, links and so on). Changing only the date keeps it.",
+    edit_post_past_date: "Please pick a date and time in the future.",
   },
   es: {
     // Common
@@ -725,6 +747,17 @@ export const translations = {
     support_message_sent: "Tu mensaje se envió. Te responderemos por correo.",
     support_send_failed: "No se pudo enviar tu mensaje. Escríbenos por correo.",
     support_or_email: "O escríbenos a",
+    // Edit post
+    edit_post: "Editar",
+    edit_post_title: "Editar publicación",
+    edit_post_saved: "Publicación actualizada.",
+    edit_post_not_found: "No se encontró la publicación. Puede que se haya eliminado.",
+    edit_post_recurring: "Esta publicación se repite. Edítala en la web para conservar la repetición.",
+    edit_post_not_editable: "Solo se pueden editar publicaciones programadas y borradores.",
+    edit_post_siblings_note: "Esta publicación se creó junto con otros canales. El cambio solo se aplica a este canal.",
+    edit_post_thread_note: "Es un hilo. Aquí solo se edita el primer mensaje; los demás quedan igual.",
+    edit_post_formatting_note: "Si cambias el texto se quita su formato (negrita, enlaces, etc.). Cambiar solo la fecha lo conserva.",
+    edit_post_past_date: "Elige una fecha y hora futuras.",
   },
   de: {
     // Common
@@ -963,6 +996,17 @@ export const translations = {
     support_message_sent: "Deine Nachricht wurde gesendet. Wir antworten per E-Mail.",
     support_send_failed: "Deine Nachricht konnte nicht gesendet werden. Bitte schreib uns per E-Mail.",
     support_or_email: "Oder schreib uns an",
+    // Edit post
+    edit_post: "Bearbeiten",
+    edit_post_title: "Beitrag bearbeiten",
+    edit_post_saved: "Beitrag aktualisiert.",
+    edit_post_not_found: "Beitrag nicht gefunden. Er wurde vielleicht gelöscht.",
+    edit_post_recurring: "Dieser Beitrag wiederholt sich. Bearbeite ihn auf der Website, damit die Wiederholung bleibt.",
+    edit_post_not_editable: "Nur geplante Beiträge und Entwürfe lassen sich bearbeiten.",
+    edit_post_siblings_note: "Dieser Beitrag wurde mit anderen Kanälen erstellt. Die Änderung gilt nur für diesen Kanal.",
+    edit_post_thread_note: "Das ist ein Thread. Hier wird nur die erste Nachricht bearbeitet, die anderen bleiben.",
+    edit_post_formatting_note: "Wenn du den Text änderst, geht die Formatierung (fett, Links usw.) verloren. Nur das Datum zu ändern behält sie.",
+    edit_post_past_date: "Bitte wähle ein Datum und eine Uhrzeit in der Zukunft.",
   },
   fr: {
     // Common
@@ -1201,6 +1245,17 @@ export const translations = {
     support_message_sent: "Votre message a été envoyé. Nous répondons par e-mail.",
     support_send_failed: "Votre message n’a pas pu être envoyé. Écrivez-nous par e-mail.",
     support_or_email: "Ou écrivez-nous à",
+    // Edit post
+    edit_post: "Modifier",
+    edit_post_title: "Modifier la publication",
+    edit_post_saved: "Publication mise à jour.",
+    edit_post_not_found: "Publication introuvable. Elle a peut-être été supprimée.",
+    edit_post_recurring: "Cette publication se répète. Modifiez-la sur le site pour garder la répétition.",
+    edit_post_not_editable: "Seules les publications planifiées et les brouillons sont modifiables.",
+    edit_post_siblings_note: "Cette publication a été créée avec d’autres canaux. La modification ne s’applique qu’à ce canal.",
+    edit_post_thread_note: "C’est un fil. Seul le premier message est modifié ici, les autres restent inchangés.",
+    edit_post_formatting_note: "Modifier le texte retire sa mise en forme (gras, liens, etc.). Changer seulement la date la conserve.",
+    edit_post_past_date: "Choisissez une date et une heure à venir.",
   },
   pt: {
     // Common
@@ -1439,6 +1494,17 @@ export const translations = {
     support_message_sent: "A sua mensagem foi enviada. Respondemos por e-mail.",
     support_send_failed: "Não foi possível enviar a mensagem. Escreva-nos por e-mail.",
     support_or_email: "Ou escreva-nos para",
+    // Edit post
+    edit_post: "Editar",
+    edit_post_title: "Editar publicação",
+    edit_post_saved: "Publicação atualizada.",
+    edit_post_not_found: "Publicação não encontrada. Pode ter sido eliminada.",
+    edit_post_recurring: "Esta publicação repete-se. Edite-a no site para manter a repetição.",
+    edit_post_not_editable: "Só publicações agendadas e rascunhos podem ser editados.",
+    edit_post_siblings_note: "Esta publicação foi criada com outros canais. A alteração aplica-se só a este canal.",
+    edit_post_thread_note: "É uma sequência. Aqui só se edita a primeira mensagem; as outras ficam iguais.",
+    edit_post_formatting_note: "Alterar o texto remove a formatação (negrito, ligações, etc.). Alterar só a data mantém-na.",
+    edit_post_past_date: "Escolha uma data e hora futuras.",
   },
 } as const;
 

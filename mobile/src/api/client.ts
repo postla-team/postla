@@ -9,6 +9,7 @@ import {
   CreateCustomSpecialDayPayload,
   CreatePostPayload,
   CustomSpecialDay,
+  EditorPostGroup,
   EmailNotificationSettings,
   IntegrationChannel,
   MediaItem,
@@ -281,6 +282,10 @@ export const postlaApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  getPostGroup(group: string) {
+    return apiFetch<EditorPostGroup>(`/posts/group/${encodeURIComponent(group)}`);
   },
 
   deletePost(group: string) {
