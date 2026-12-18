@@ -3,7 +3,7 @@
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { HttpStatusCode } from 'axios';
 import { useRouter } from 'next/navigation';
-import { Redirect } from '@gitroom/frontend/components/layout/redirect';
+import { Button } from '@gitroom/react/form/button';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { continueProviderList } from '@gitroom/frontend/components/new-launch/providers/continue-provider/list';
@@ -478,14 +478,21 @@ export const ContinueIntegration: FC<{
           <div className="text-[28px] font-semibold mb-[12px]">
             {t('could_not_add_provider', 'Could not add provider')}
           </div>
-          <div className="text-[16px] text-gray-400 max-w-[400px]">
+          <div className="text-[16px] text-gray-400 max-w-[520px] mx-auto px-[20px]">
             {errorMessage ||
               t(
                 'you_are_being_redirected_back',
                 'An error occurred. Please try again.'
               )}
           </div>
-          {logged && <Redirect url="/launches" delay={3000} />}
+          {logged && (
+            <Button
+              className="mt-[24px] mx-auto"
+              onClick={() => push('/launches')}
+            >
+              {t('back_to_channels', 'Back to channels')}
+            </Button>
+          )}
         </div>
       </div>
     );

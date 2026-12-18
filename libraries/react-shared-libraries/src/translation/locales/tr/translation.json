@@ -322,6 +322,7 @@
   "select_a_conversation_and_chat_away": "Bir sohbet seçin ve konuşmaya başlayın.",
   "adding_channel_redirecting_you": "Kanal ekleniyor, yönlendiriliyorsunuz",
   "could_not_add_provider": "Sağlayıcı eklenemedi.",
+  "back_to_channels": "Kanallara dön",
   "you_are_being_redirected_back": "Geri yönlendiriliyorsunuz",
   "we_are_experiencing_some_difficulty_try_to_refresh_the_page": "Bazı zorluklar yaşıyoruz, sayfayı yenilemeyi deneyin",
   "post_not_found": "Gönderi bulunamadı",
