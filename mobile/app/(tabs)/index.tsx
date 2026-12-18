@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
+import * as SecureStore from 'expo-secure-store';
 import { useTheme } from '@/theme/ThemeContext';
 import { useI18n } from '@/i18n/I18nContext';
 import { formatFullDate, formatMonthYear, formatPostDate } from '@/i18n/date';
@@ -22,8 +23,19 @@ import { useAuth } from '@/context/AuthContext';
 import { postlaApi, resolveMediaUrl } from '@/api/client';
 import { CalendarPost } from '@/api/types';
 import { getPlatformMeta, PlatformBadge } from '@/components/PlatformBadge';
+import { SpecialDayBanner } from '@/components/SpecialDayBanner';
+import {
+  getUpcomingSpecialDay,
+  SpecialDay,
+  useSpecialDayName,
+  useSpecialDays,
+} from '@/hooks/useSpecialDays';
 
 type ViewMode = 'month' | 'list';
+
+const SPECIAL_DAYS_DISMISSED_KEY = 'postla_special_days_dismissed';
+
+const specialDayDismissId = (day: SpecialDay) => `${day.key}:${day.date}`;
 
 function stripHtml(raw: string): string {
   return (raw || '')
@@ -35,8 +47,11 @@ function stripHtml(raw: string): string {
 export default function CalendarScreen() {
   const { colors } = useTheme();
   const { language, t } = useI18n();
-  const { apiUrl } = useAuth();
+  const { apiUrl, activeOrgId } = useAuth();
   const router = useRouter();
+  const specialDays = useSpecialDays(activeOrgId);
+  const specialDayName = useSpecialDayName();
+  const [dismissedSpecialDays, setDismissedSpecialDays] = useState<string[]>([]);
 
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [currentMonth, setCurrentMonth] = useState(() => dayjs().startOf('month'));
@@ -51,10 +66,11 @@ export default function CalendarScreen() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const loadPosts = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) {
+    // silent: a background reload that shows no spinner
+    async (isRefresh = false, silent = false) => {
+      if (isRefresh && !silent) {
         setRefreshing(true);
-      } else {
+      } else if (!silent) {
         setLoading(true);
       }
       setError(null);
@@ -77,14 +93,70 @@ export default function CalendarScreen() {
     loadPosts(false);
   }, [loadPosts]);
 
+  const reloadSpecialDays = specialDays.reload;
+  // the hook loads on mount, so only later focuses reload
+  const focusedOnceRef = useRef(false);
+  // a post edited on its own screen shows when the calendar is back in focus
+  const loadPostsRef = useRef(loadPosts);
+  loadPostsRef.current = loadPosts;
+
   useFocusEffect(
     useCallback(() => {
       postlaApi
         .getNotificationCount()
         .then((res) => setUnreadCount(res?.total || 0))
         .catch(() => {});
-    }, [])
+      // the special day settings can change on their own screen
+      if (focusedOnceRef.current) {
+        reloadSpecialDays();
+        loadPostsRef.current(false, true);
+      }
+      focusedOnceRef.current = true;
+    }, [reloadSpecialDays])
   );
+
+  useEffect(() => {
+    SecureStore.getItemAsync(SPECIAL_DAYS_DISMISSED_KEY)
+      .then((saved) => setDismissedSpecialDays((saved || '').split(',').filter(Boolean)))
+      .catch(() => {});
+  }, []);
+
+  const todayKey = dayjs().format('YYYY-MM-DD');
+
+  const upcomingSpecialDay = useMemo(
+    () =>
+      getUpcomingSpecialDay(
+        specialDays.days.filter(
+          (day) => !dismissedSpecialDays.includes(specialDayDismissId(day))
+        ),
+        todayKey
+      ),
+    [specialDays.days, dismissedSpecialDays, todayKey]
+  );
+
+  const dismissSpecialDay = useCallback(
+    (day: SpecialDay) => {
+      // past days can never show again, so they leave the stored list
+      const next = [
+        ...dismissedSpecialDays.filter((id) => id.slice(-10) >= todayKey),
+        specialDayDismissId(day),
+      ];
+      setDismissedSpecialDays(next);
+      SecureStore.setItemAsync(SPECIAL_DAYS_DISMISSED_KEY, next.join(',')).catch(
+        () => {}
+      );
+    },
+    [dismissedSpecialDays, todayKey]
+  );
+
+  const prepareSpecialDayPost = useCallback(
+    (date: string) => {
+      router.push({ pathname: '/(tabs)/compose', params: { initialDate: date } });
+    },
+    [router]
+  );
+
+  const selectedSpecialDay = specialDays.byDate.get(selectedDay);
 
   const postsByDay = useMemo(() => {
     const map: Record<string, CalendarPost[]> = {};
@@ -310,6 +382,15 @@ export default function CalendarScreen() {
           />
         }
       >
+        {upcomingSpecialDay ? (
+          <SpecialDayBanner
+            upcoming={upcomingSpecialDay}
+            name={specialDayName(upcomingSpecialDay.day)}
+            onPrepare={() => prepareSpecialDayPost(upcomingSpecialDay.day.date)}
+            onDismiss={() => dismissSpecialDay(upcomingSpecialDay.day)}
+          />
+        ) : null}
+
         <View style={styles.monthBar}>
           <Pressable
             onPress={() => setCurrentMonth((m) => m.subtract(1, 'month'))}
@@ -373,7 +454,8 @@ export default function CalendarScreen() {
                 }
                 const dayPosts = postsByDay[cell.dateKey] || [];
                 const isSelected = cell.dateKey === selectedDay;
-                const isToday = cell.dateKey === dayjs().format('YYYY-MM-DD');
+                const isToday = cell.dateKey === todayKey;
+                const isSpecialDay = specialDays.byDate.has(cell.dateKey);
                 const extraCount = dayPosts.length > 3 ? dayPosts.length - 2 : 0;
                 const visibleDots = extraCount > 0 ? dayPosts.slice(0, 2) : dayPosts;
 
@@ -393,6 +475,16 @@ export default function CalendarScreen() {
                         },
                     ]}
                   >
+                    {isSpecialDay ? (
+                      <View
+                        style={[
+                          styles.specialDayMark,
+                          {
+                            backgroundColor: isSelected ? '#FFFFFF' : colors.warning,
+                          },
+                        ]}
+                      />
+                    ) : null}
                     <Text
                       style={[
                         styles.dayNum,
@@ -439,6 +531,33 @@ export default function CalendarScreen() {
             </View>
           </View>
         )}
+
+        {viewMode === 'month' && selectedSpecialDay ? (
+          <View
+            style={[
+              styles.specialDayRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="sparkles-outline" size={16} color={colors.warning} />
+            <Text
+              numberOfLines={2}
+              style={[styles.specialDayRowText, { color: colors.text }]}
+            >
+              {specialDayName(selectedSpecialDay)}
+            </Text>
+            {selectedDay >= todayKey ? (
+              <Pressable
+                onPress={() => prepareSpecialDayPost(selectedDay)}
+                hitSlop={6}
+              >
+                <Text style={[styles.specialDayRowAction, { color: colors.accent }]}>
+                  {t('special_day_prepare_post')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {error ? (
           <View
@@ -603,6 +722,32 @@ export default function CalendarScreen() {
                 </ScrollView>
 
                 <View style={styles.modalActions}>
+                  {(activePost.state === 'QUEUE' || activePost.state === 'DRAFT') &&
+                  activePost.group ? (
+                    <Pressable
+                      disabled={actionLoading}
+                      onPress={() => {
+                        const editGroup = activePost.group;
+                        setActivePost(null);
+                        router.push({
+                          pathname: '/edit-post',
+                          params: { group: editGroup },
+                        });
+                      }}
+                      style={[
+                        styles.sheetBtn,
+                        {
+                          backgroundColor: colors.surfaceAlt,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="create-outline" size={16} color={colors.text} />
+                      <Text style={[styles.sheetBtnText, { color: colors.text }]}>
+                        {t('edit_post')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   {activePost.state === 'QUEUE' ? (
                     <>
                       <Pressable
@@ -777,6 +922,26 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   dayNum: { fontSize: 13, fontWeight: '600' },
+  specialDayMark: {
+    position: 'absolute',
+    top: 5,
+    right: 7,
+    width: 5,
+    height: 5,
+    borderRadius: 99,
+  },
+  specialDayRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  specialDayRowText: { flex: 1, fontSize: 13.5, fontWeight: '600' },
+  specialDayRowAction: { fontSize: 13, fontWeight: '700' },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -6,7 +6,11 @@ import {
   AnalyticsMetric,
   CalendarPost,
   ChannelPostAnalytics,
+  CreateCustomSpecialDayPayload,
   CreatePostPayload,
+  CustomSpecialDay,
+  EditorPostGroup,
+  EmailNotificationSettings,
   IntegrationChannel,
   MediaItem,
   NotificationItem,
@@ -280,6 +284,10 @@ export const postlaApi = {
     });
   },
 
+  getPostGroup(group: string) {
+    return apiFetch<EditorPostGroup>(`/posts/group/${encodeURIComponent(group)}`);
+  },
+
   deletePost(group: string) {
     return apiFetch<any>(`/posts/${encodeURIComponent(group)}`, {
       method: 'DELETE',
@@ -402,6 +410,7 @@ export const postlaApi = {
       message: string;
       threadId?: string;
       integrations?: Array<{ id: string; name: string; identifier: string }>;
+      timezone?: string;
     },
     signal?: AbortSignal
   ) {
@@ -420,6 +429,7 @@ export const postlaApi = {
       message: string;
       threadId?: string;
       integrations?: Array<{ id: string; name: string; identifier: string }>;
+      timezone?: string;
     },
     callbacks: {
       onMeta?: (threadId: string) => void;
@@ -664,5 +674,69 @@ export const postlaApi = {
     return apiFetch<ChannelPostAnalytics[]>(
       `/analytics/${encodeURIComponent(integrationId)}/posts?date=${days}`
     );
+  },
+
+  async getSpecialDayCountries(): Promise<string[]> {
+    const res = await apiFetch<{ specialDayCountries?: string[] } | null>(
+      '/settings/special-days'
+    );
+    return Array.isArray(res?.specialDayCountries)
+      ? res.specialDayCountries
+      : [];
+  },
+
+  // admin only on the server: a member gets 403, which must show as a failed
+  // update instead of signing the user out
+  updateSpecialDayCountries(specialDayCountries: string[]) {
+    return apiFetch<{ specialDayCountries: string[] }>('/settings/special-days', {
+      method: 'POST',
+      body: JSON.stringify({ specialDayCountries }),
+      skipAuthCheck: true,
+    });
+  },
+
+  async getCustomSpecialDays(): Promise<CustomSpecialDay[]> {
+    const res = await apiFetch<CustomSpecialDay[]>('/custom-special-days');
+    return Array.isArray(res) ? res : [];
+  },
+
+  createCustomSpecialDay(payload: CreateCustomSpecialDayPayload) {
+    return apiFetch<CustomSpecialDay>('/custom-special-days', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteCustomSpecialDay(id: string) {
+    return apiFetch<{ id: string }>(
+      `/custom-special-days/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async getEmailNotifications(): Promise<EmailNotificationSettings> {
+    const res = await apiFetch<Partial<EmailNotificationSettings> | null>(
+      '/user/email-notifications'
+    );
+    return {
+      sendSuccessEmails: res?.sendSuccessEmails ?? true,
+      sendFailureEmails: res?.sendFailureEmails ?? true,
+      sendStreakEmails: res?.sendStreakEmails ?? true,
+      sendSpecialDayEmails: res?.sendSpecialDayEmails ?? true,
+    };
+  },
+
+  updateEmailNotifications(settings: EmailNotificationSettings) {
+    return apiFetch<unknown>('/user/email-notifications', {
+      method: 'POST',
+      body: JSON.stringify(settings),
+    });
+  },
+
+  sendSupportMessage(subject: string, message: string) {
+    return apiFetch<{ sent: boolean }>('/user/support', {
+      method: 'POST',
+      body: JSON.stringify({ subject, message }),
+    });
   },
 };

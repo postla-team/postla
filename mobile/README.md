@@ -8,7 +8,10 @@ Native React Native + Expo Router mobile application for [Postla](https://usepos
 - **Content Calendar**: Month grid and chronological list views, status badges, quick reschedule (`+1h` / `+24h`), and delete actions.
 - **Channels**: Searchable list of connected social accounts with status indicators and browser OAuth channel linking.
 - **Compose & Media**: Multi-channel post creation (`schedule`, `now`, `draft`), gallery image/video upload, media library picker, YouTube video title support, and native date/time picker.
-- **Notifications & Settings**: In-app notifications feed, workspace switcher, dark/light/system theme toggle, and Turkish/English localization.
+- **Notifications & Settings**: In-app notifications feed, workspace switcher, dark/light/system theme toggle, and localization (TR/EN/ES/DE/FR/PT).
+- **Special Days**: Country and custom special days marked on the calendar, a countdown banner with a "prepare a post" shortcut, and a settings screen for the country and your own days. The day list is read from `libraries/nestjs-libraries/src/special-days/special.days.ts`, shared with the web app (see `metro.config.js`).
+- **Köpük AI agent**: Streaming chat with the device timezone sent along, so relative times are read correctly.
+- **Email notifications & Support**: Toggles for success/failure/streak/special day emails, and an in-app support form.
 
 ## Local Development
 
