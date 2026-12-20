@@ -412,8 +412,9 @@ div div .set-font-family {
   top: 50%;
   transform: translate(-50%, -50%);
   white-space: nowrap;
-  opacity: 30%;
-  font-size: 14px;
+  opacity: 55%;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .loading-shimmer {
@@ -680,13 +681,29 @@ html[dir='rtl'] [dir='ltr'] {
 }
 
 .repeated-strip {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--new-bgColorInner),
-    var(--new-bgColorInner) 4px,
-    var(--new-big-strips) 4px,
-    var(--new-big-strips) 8px
+  background-color: var(--new-small-strips);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    var(--new-big-strips) 6px,
+    var(--new-big-strips) 8.5px
   );
+  border: 1px solid var(--new-calendar-past-border);
+}
+
+.calendar-active-cell {
+  background-color: var(--new-calendar-active-bg);
+  border: 1px solid var(--new-calendar-active-border);
+  transition: border-color 150ms ease;
+
+  &:hover {
+    border-color: color-mix(
+      in srgb,
+      var(--new-table-text-focused) 45%,
+      var(--new-calendar-active-border)
+    );
+  }
 }
 
 .mantine-Modal-inner {

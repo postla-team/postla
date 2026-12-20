@@ -21,8 +21,11 @@
     --new-table-header: #131b26;
     --new-table-text: #94a3b8;
     --new-table-text-focused: #34d399;
-    --new-small-strips: #0f151e;
-    --new-big-strips: #0c121a;
+    --new-small-strips: #080c12;
+    --new-big-strips: #192536;
+    --new-calendar-past-border: rgba(148, 163, 184, 0.1);
+    --new-calendar-active-bg: #16202e;
+    --new-calendar-active-border: #2a3a52;
     /* categorical chart slots, in this order (validated on --new-table-header) */
     --new-chart-1: #14b8a6;
     --new-chart-2: #38bdf8;
@@ -72,8 +75,11 @@
     --new-table-header: #f8faf9;
     --new-table-text: #64748b;
     --new-table-text-focused: #0f766e;
-    --new-small-strips: #f1f5f4;
-    --new-big-strips: #f8faf9;
+    --new-small-strips: #eaeff4;
+    --new-big-strips: #d2dce6;
+    --new-calendar-past-border: #dce3eb;
+    --new-calendar-active-bg: #ffffff;
+    --new-calendar-active-border: #cbd5e1;
     /* categorical chart slots, in this order (validated on --new-table-header) */
     --new-chart-1: #0f766e;
     --new-chart-2: #0284c7;
