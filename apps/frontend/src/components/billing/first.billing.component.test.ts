@@ -25,6 +25,11 @@ const mediaSource = readFileSync(
   'utf8'
 );
 
+const earlyAccessModalSource = readFileSync(
+  join(__dirname, '../early-access/early-access.modal.tsx'),
+  'utf8'
+);
+
 const featureKeys = [
   ...new Set(billingSource.match(/(?<=')billing_[a-z_]+(?=')/g)),
 ];
@@ -52,5 +57,16 @@ describe('media library retention note', () => {
     expect(mediaSource).toContain("'media_retention_other_files'");
     expect(readLocale('en').media_retention_other_files).toBeTruthy();
     expect(readLocale('tr').media_retention_other_files).toBeTruthy();
+  });
+
+  it('reflects the 25 GB – 300 GB paid storage range in modal and locales', () => {
+    expect(earlyAccessModalSource).toContain('25 GB – 300 GB');
+    expect(earlyAccessModalSource).not.toContain('500 GB');
+    expect(readLocale('en').early_access_trigger_storage_quota).toContain(
+      '25 GB – 300 GB'
+    );
+    expect(readLocale('tr').early_access_trigger_storage_quota).toContain(
+      '25 GB – 300 GB'
+    );
   });
 });

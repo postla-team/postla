@@ -1246,7 +1246,7 @@
   "oauth_app_note_line2": "After a user completes the OAuth2 flow, you receive a pos_ prefixed token that works everywhere an API Key does — API, MCP, and CLI.",
   "create_an_oauth_application": "Create an OAuth application to allow third-party integrations with Postla on behalf of your users.",
   "early_access_trigger_upload_size": "Upgrade your plan for higher per-file video upload limits (Pro: 4 GB, Ultimate: 25 GB).",
-  "early_access_trigger_storage_quota": "Upgrade your plan for higher media library storage capacity and longer retention (25 GB – 500 GB).",
+  "early_access_trigger_storage_quota": "Upgrade your plan for higher media library storage capacity and longer retention (25 GB – 300 GB).",
   "media_storage_usage": "Storage",
   "media_max_per_video": "Max",
   "media_max_per_image_suffix": "/ image",

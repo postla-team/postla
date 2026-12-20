@@ -1246,7 +1246,7 @@
   "oauth_app_note_line2": "Kullanıcı OAuth2 akışını tamamladıktan sonra API, MCP ve CLI'da API Anahtarı gibi çalışan pos_ ön ekli bir belirteç alırsınız.",
   "create_an_oauth_application": "Kullanıcılarınız adına Postla ile üçüncü taraf entegrasyonlara izin vermek için bir OAuth uygulaması oluşturun.",
   "early_access_trigger_upload_size": "Daha yüksek dosya başına video yükleme limiti için paketini yükseltebilirsin (Pro: 4 GB, Ultimate: 25 GB).",
-  "early_access_trigger_storage_quota": "Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 500 GB).",
+  "early_access_trigger_storage_quota": "Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 300 GB).",
   "media_storage_usage": "Depolama",
   "media_max_per_video": "Maks.",
   "media_max_per_image_suffix": "/ görsel",
