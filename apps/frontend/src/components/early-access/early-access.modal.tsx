@@ -153,7 +153,7 @@ export const EarlyAccessModal: FC<EarlyAccessModalProps> = ({
       case 'storage_quota_limit':
         return t(
           'early_access_trigger_storage_quota',
-          'Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 500 GB).'
+          'Daha yüksek medya kütüphanesi depolama alanı ve saklama süresi için paketini yükseltebilirsin (25 GB – 300 GB).'
         );
       case 'ai_quota_limit':
         return t(
