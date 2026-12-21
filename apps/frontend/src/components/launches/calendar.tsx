@@ -540,28 +540,38 @@ export const DayView = () => {
             {specialDayName(specialDay)}
           </div>
         )}
-        {options.map((option, index) => (
-          <Fragment key={option[0].time}>
-            {/* sits in the 20px gap under the previous slot */}
-            {index === nowIndex && (
-              <DayNowLine
-                now={now}
-                className={clsx(index > 0 && '-mt-[20px]')}
-              />
-            )}
-            <div className="text-center text-[14px] min-h-[21px] shrink-0">
-              {slotDate(startDate, option[0].time).format(
-                isUSCitizen() ? 'hh:mm A' : 'LT'
+        {options.map((option, index) => {
+          const isPastSlot = slotDate(startDate, option[0].time)
+            .startOf('hour')
+            .isBefore(now.startOf('hour'));
+          return (
+            <Fragment key={option[0].time}>
+              {/* sits in the 20px gap under the previous slot */}
+              {index === nowIndex && (
+                <DayNowLine
+                  now={now}
+                  className={clsx(index > 0 && '-mt-[20px]')}
+                />
               )}
-            </div>
-            <div
-              key={option[0].time}
-              className="min-h-[60px] shrink-0 rounded-[10px] flex justify-center items-center gap-[10px] mb-[20px]"
-            >
-              <DaySlotColumn option={option} startDate={startDate} />
-            </div>
-          </Fragment>
-        ))}
+              <div
+                className={clsx(
+                  'text-center text-[14px] min-h-[21px] shrink-0',
+                  isPastSlot && 'text-newTableText opacity-55'
+                )}
+              >
+                {slotDate(startDate, option[0].time).format(
+                  isUSCitizen() ? 'hh:mm A' : 'LT'
+                )}
+              </div>
+              <div
+                key={option[0].time}
+                className="min-h-[60px] shrink-0 rounded-[10px] flex justify-center items-center gap-[10px] mb-[20px]"
+              >
+                <DaySlotColumn option={option} startDate={startDate} />
+              </div>
+            </Fragment>
+          );
+        })}
         {nowIndex === options.length && (
           <DayNowLine now={now} className="-mt-[20px]" />
         )}
@@ -570,7 +580,7 @@ export const DayView = () => {
   );
 };
 export const WeekView = () => {
-  const { startDate, endDate } = useCalendar();
+  const { startDate, endDate, currentHour } = useCalendar();
   const t = useT();
   const { byDate } = useSpecialDays();
   const specialDayName = useSpecialDayName();
@@ -600,32 +610,47 @@ export const WeekView = () => {
           <div className="z-10 bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0"></div>
           {localizedDays.map((day, index) => {
             const specialDay = byDate.get(day.date.format('YYYY-MM-DD'));
+            const isToday = day.date.isSame(currentHour, 'day');
+            const isPastDay = day.date.isBefore(currentHour, 'day');
             return (
               <div
                 key={day.name}
                 className={clsx(
-                  'p-2 text-center bg-newTableHeader flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0 z-[20]',
+                  'p-2 text-center flex justify-center items-center flex-col h-[62px] rounded-[8px] sticky top-0 z-[20] border',
+                  isPastDay
+                    ? 'bg-[var(--new-small-strips)] border-[var(--new-calendar-past-border)]'
+                    : isToday
+                    ? 'bg-newTableHeader border-newTableTextFocused/45'
+                    : 'bg-newTableHeader border-newTableBorder',
                   specialDay && 'leading-[16px]'
                 )}
               >
-                <div className="text-[14px] font-[500] text-newTableText">
+                <div
+                  className={clsx(
+                    'text-[14px] font-[500] text-newTableText',
+                    isPastDay && 'opacity-55'
+                  )}
+                >
                   {day.name}
                 </div>
                 <div
                   className={clsx(
                     'text-[14px] font-[600] flex items-center justify-center gap-[6px]',
-                    day.day === newDayjs().format('L') &&
-                      'text-newTableTextFocused'
+                    isToday && 'text-newTableTextFocused',
+                    isPastDay && 'text-newTableText opacity-55'
                   )}
                 >
-                  {day.day === newDayjs().format('L') && (
+                  {isToday && (
                     <div className="w-[6px] h-[6px] bg-newTableTextFocused rounded-full" />
                   )}
                   {day.day}
                 </div>
                 {specialDay && (
                   <div
-                    className="w-full truncate text-[11px] leading-[13px] text-newTableTextFocused"
+                    className={clsx(
+                      'w-full truncate text-[11px] leading-[13px] text-newTableTextFocused',
+                      isPastDay && 'opacity-55'
+                    )}
                     data-tooltip-id="tooltip"
                     data-tooltip-content={specialDayName(specialDay)}
                   >
@@ -1124,12 +1149,11 @@ export const CalendarColumn: FC<{
   return (
     <div
       className={clsx(
-        'flex flex-col w-full min-h-full relative',
-        isBeforeNow && 'repeated-strip',
-        loading && 'animate-pulse',
+        'flex flex-col w-full min-h-full relative rounded-[8px]',
         isBeforeNow
-          ? 'cursor-not-allowed'
-          : 'border border-newTextColor/5 rounded-[8px]'
+          ? 'repeated-strip cursor-not-allowed'
+          : 'calendar-active-cell',
+        loading && 'animate-pulse'
       )}
       ref={drop as any}
     >
@@ -1143,8 +1167,11 @@ export const CalendarColumn: FC<{
           <div
             className={clsx(
               'h-[24px] min-w-[24px] px-[5px] mobile:h-[20px] mobile:min-w-[20px] mobile:px-[4px] rounded-[6px] flex items-center justify-center',
-              getDate.isSame(currentHour, 'day') &&
-                'bg-newTableTextFocused text-black font-[600]'
+              getDate.isSame(currentHour, 'day')
+                ? 'bg-newTableTextFocused text-black font-[600]'
+                : isBeforeNow
+                ? 'text-newTableText opacity-55'
+                : 'font-[500]'
             )}
           >
             {getDate.date()}
