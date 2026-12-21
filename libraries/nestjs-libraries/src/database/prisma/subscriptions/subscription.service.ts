@@ -202,6 +202,7 @@ export class SubscriptionService {
 
     if (billing === 'FREE') {
       await this._integrationService.changeActiveCron(organizationId);
+      await this._integrationService.scheduleZernioRelease(organizationId);
     }
 
     return true;
@@ -286,6 +287,9 @@ export class SubscriptionService {
 
     if (billing === 'FREE') {
       await this._integrationService.changeActiveCron(getOrgByCustomerId?.id!);
+      await this._integrationService.scheduleZernioRelease(
+        getOrgByCustomerId?.id!
+      );
     }
 
     return true;

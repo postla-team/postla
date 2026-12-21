@@ -27,4 +27,9 @@ export class IntegrationsActivity {
   async encryptStoredTokens(afterId?: string) {
     return this._integrationService.encryptStoredTokens(afterId);
   }
+
+  @ActivityMethod()
+  async releaseLapsedZernioAccounts(organizationId: string) {
+    return this._integrationService.releaseLapsedZernioAccounts(organizationId);
+  }
 }

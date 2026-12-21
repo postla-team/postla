@@ -874,6 +874,44 @@ export class IntegrationRepository {
     });
   }
 
+  getChannelTokens(org: string, providers: string[]) {
+    return this._integration.model.integration.findMany({
+      where: {
+        organizationId: org,
+        deletedAt: null,
+        providerIdentifier: { in: providers },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        token: true,
+      },
+    });
+  }
+
+  // Same as getChannelTokens, empty when the organization has an active
+  // subscription
+  getUnsubscribedChannelTokens(org: string, providers: string[]) {
+    return this._integration.model.integration.findMany({
+      where: {
+        organizationId: org,
+        deletedAt: null,
+        providerIdentifier: { in: providers },
+        organization: {
+          OR: [
+            { subscription: null },
+            { subscription: { deletedAt: { not: null } } },
+          ],
+        },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        token: true,
+      },
+    });
+  }
+
   private async latestPostsFor(
     org: string,
     state: 'PUBLISHED' | 'ERROR',

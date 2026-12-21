@@ -20,6 +20,18 @@ import {
 export const ZERNIO_TOKEN_PREFIX = 'zernio:';
 export const ZERNIO_ERROR_PREFIX = 'zernio_error:';
 
+// Every provider that can connect through Zernio, whatever ZERNIO_PROVIDERS
+// says today: a channel connected before the list changed still holds a
+// Zernio account
+export const ZERNIO_CAPABLE_PROVIDERS = [
+  'instagram-standalone',
+  'instagram',
+  'facebook',
+  'youtube',
+  'gmb',
+  'tiktok-business',
+];
+
 export const isZernioConfigured = (): boolean =>
   Boolean(process.env.ZERNIO_API_KEY?.trim());
 
