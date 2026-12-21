@@ -23,4 +23,5 @@ export * from './encrypt.tokens.workflow';
 export * from './automation.workflow';
 export * from './automation.cleanup.workflow';
 export * from './media.cleanup.workflow';
+export * from './zernio.release.workflow';
 export * from './special.day.email.workflow';

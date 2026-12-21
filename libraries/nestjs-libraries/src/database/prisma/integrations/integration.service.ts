@@ -31,7 +31,8 @@ import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/au
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { TemporalService } from 'nestjs-temporal-core';
 import { randomBytes } from 'crypto';
-import { ApplicationFailure } from '@temporalio/common';
+import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
+import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import {
   EncryptionService,
   integrationEncryptedFields,
@@ -39,6 +40,8 @@ import {
 import {
   extractZernioAccountId,
   isZernioToken,
+  isZernioConfigured,
+  ZERNIO_CAPABLE_PROVIDERS,
   zernioClient,
 } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
@@ -601,23 +604,128 @@ export class IntegrationService {
     );
     const decrypted = existing ? await this.decryptTokens(existing) : null;
     const result = await this._integrationRepository.deleteChannel(org, id);
-    if (isZernioToken(decrypted?.token)) {
-      try {
-        await zernioClient.deleteAccount(
-          extractZernioAccountId(decrypted.token),
-          true
-        );
-      } catch (err) {
-        console.warn(
-          `Failed to delete Zernio account for integration ${id}:`,
-          err instanceof Error ? err.message : err
-        );
-      }
+    if (decrypted) {
+      await this.deleteZernioAccount(decrypted);
     }
     if (existing?.picture) {
       await this.removeOrphanHostedPicture(existing.picture, id);
     }
     return result;
+  }
+
+  // Zernio bills every day an account stays connected there, so a channel
+  // that is gone here must be removed there too. Never throws: a failure is
+  // logged with the Zernio account id, to remove it by hand if needed.
+  private async deleteZernioAccount(integration: Partial<Integration>) {
+    if (!isZernioToken(integration.token)) {
+      return false;
+    }
+
+    try {
+      await zernioClient.deleteAccount(
+        extractZernioAccountId(integration.token!),
+        true
+      );
+      return true;
+    } catch (err) {
+      console.warn(
+        `Failed to delete Zernio account ${extractZernioAccountId(
+          integration.token!
+        )} of integration ${integration.id}:`,
+        err instanceof Error ? err.message : err
+      );
+      return false;
+    }
+  }
+
+  // Must run before the account deletion hashes the tokens: the Zernio
+  // account ids are lost after that and the accounts would stay billed
+  async deleteZernioAccountsForOrg(org: string) {
+    const integrations = await this._integrationRepository.getChannelTokens(
+      org,
+      ZERNIO_CAPABLE_PROVIDERS
+    );
+
+    for (const integration of integrations) {
+      try {
+        await this.deleteZernioAccount(await this.decryptTokens(integration));
+      } catch (err) {
+        console.error(
+          `Could not release the Zernio account of integration ${integration.id}:`,
+          (err as Error)?.message
+        );
+      }
+    }
+  }
+
+  // A subscription ended: unless the organization subscribes again, its
+  // Zernio channels leave Zernio after the grace period of
+  // zernioReleaseWorkflow. Never throws, it runs inside the payment webhooks.
+  async scheduleZernioRelease(org: string) {
+    if (!isZernioConfigured() || process.env.ZERNIO_ALLOW_FREE === 'true') {
+      return;
+    }
+
+    try {
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.start('zernioReleaseWorkflow', {
+          workflowId: `zernio-release-${org}`,
+          args: [{ organizationId: org }],
+          taskQueue: 'main',
+          workflowIdConflictPolicy: 'TERMINATE_EXISTING',
+          typedSearchAttributes: new TypedSearchAttributes([
+            {
+              key: organizationId,
+              value: org,
+            },
+          ]),
+        });
+    } catch (err) {
+      console.error(
+        `Could not schedule the Zernio release of organization ${org}:`,
+        (err as Error)?.message
+      );
+    }
+  }
+
+  // End of the grace period: the Zernio channels of an organization that did
+  // not subscribe again leave Zernio and wait for a reconnect, the posts and
+  // settings stay
+  async releaseLapsedZernioAccounts(org: string) {
+    const integrations =
+      await this._integrationRepository.getUnsubscribedChannelTokens(
+        org,
+        ZERNIO_CAPABLE_PROVIDERS
+      );
+
+    let released = 0;
+    let failed = 0;
+    for (const integration of integrations) {
+      try {
+        const decrypted = await this.decryptTokens(integration);
+        if (!isZernioToken(decrypted.token)) {
+          continue;
+        }
+
+        if (!(await this.deleteZernioAccount(decrypted))) {
+          failed++;
+          continue;
+        }
+
+        await this._integrationRepository.disableChannel(org, integration.id);
+        await this._integrationRepository.refreshNeeded(org, integration.id);
+        released++;
+      } catch (err) {
+        failed++;
+        console.error(
+          `Could not release the Zernio account of integration ${integration.id}:`,
+          (err as Error)?.message
+        );
+      }
+    }
+
+    return { released, failed };
   }
 
   async disableIntegrations(org: string, totalChannels: number) {
