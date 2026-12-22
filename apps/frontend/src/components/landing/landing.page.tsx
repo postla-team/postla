@@ -3,6 +3,7 @@ import {
   POSTLA_CONTACT_EMAIL,
   POSTLA_REPO_URL,
 } from '@gitroom/frontend/components/legal/legal.shell';
+import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 
 const SUPPORTED_PLATFORMS = [
   { name: 'X', icon: '/icons/platforms/x.png' },
@@ -66,13 +67,35 @@ const MORE_FEATURES = [
   },
   {
     title: 'Köpük, your AI assistant',
-    description:
-      'Draft posts with your own AI key, or connect Claude and ChatGPT over MCP.',
+    description: 'Draft posts right inside Postla with your own AI key.',
   },
   {
     title: 'Open source',
     description: 'Read the code, host it yourself or use our cloud.',
   },
+] as const;
+
+// The clients with setup instructions in Settings > Agents / Dev
+const AI_AGENTS = [
+  'Claude',
+  'ChatGPT',
+  'Claude Code',
+  'Cursor',
+  'Codex',
+  'Gemini CLI',
+  'VS Code / Copilot',
+  'Windsurf',
+  'OpenClaw',
+  'Hermes',
+  'NanoClaw',
+  'Amp',
+  'Warp',
+] as const;
+
+const AGENT_PROMPTS = [
+  'What is on my calendar this week?',
+  "Move tomorrow's post to 18:00.",
+  "How did last week's posts do?",
 ] as const;
 
 const WORKFLOW_STEPS = [
@@ -161,6 +184,12 @@ export function LandingPage({
               className="px-[10px] py-[6px] rounded-[8px] text-[13px] font-[500] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#10161F] transition-colors"
             >
               Features
+            </a>
+            <a
+              href="#ai-agents"
+              className="px-[10px] py-[6px] rounded-[8px] text-[13px] font-[500] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#10161F] transition-colors"
+            >
+              AI Agents
             </a>
             <a
               href="#google-data"
@@ -336,6 +365,108 @@ export function LandingPage({
                 </p>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* AI Agents */}
+        <section
+          id="ai-agents"
+          className="max-w-[1120px] mx-auto px-[20px] py-[56px] scroll-mt-[150px] lg:scroll-mt-[64px] flex flex-col gap-[36px]"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-[28px] md:gap-[48px] items-center">
+            <div className="md:col-span-5 flex flex-col gap-[14px]">
+              <h2 className="text-[26px] sm:text-[32px] leading-[1.15] font-[700] tracking-[-0.02em] text-[#F8FAFC]">
+                Let your AI agent run your calendar
+              </h2>
+              <p className="text-[16px] leading-[1.6] text-[#94A3B8]">
+                Connect the agent you already use to Postla over MCP, then just
+                ask. It schedules, moves and checks posts for you.
+              </p>
+              <ul className="flex flex-col gap-[8px]">
+                {AGENT_PROMPTS.map((prompt) => (
+                  <li
+                    key={prompt}
+                    className="self-start rounded-[10px] bg-[#10161F] border border-[#1E293B] px-[14px] py-[8px] text-[14px] text-[#CBD5E1]"
+                  >
+                    {prompt}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[13px] text-[#94A3B8]">
+                Available on{' '}
+                <Link
+                  href="/pricing"
+                  className="text-[#5EEAD4] underline hover:text-[#99F6E4]"
+                >
+                  paid plans
+                </Link>
+                .
+              </p>
+            </div>
+
+            <div className="md:col-span-7 rounded-[16px] bg-[#10161F] border border-[#1E293B] p-[20px] sm:p-[28px] flex flex-col gap-[18px] shadow-[0_30px_80px_-30px_rgba(0,0,0,0.85)]">
+              <p className="self-end max-w-[85%] rounded-[14px] bg-[#0F3D36] px-[16px] py-[11px] text-[15px] leading-[1.5] text-[#F8FAFC]">
+                Schedule our launch post for Friday at 10:00 on X and LinkedIn.
+              </p>
+              <div className="flex items-start gap-[12px]">
+                <img
+                  src="/icons/postla-agent-mascot.png"
+                  alt="Köpük, the Postla cat"
+                  width={56}
+                  height={56}
+                  loading="lazy"
+                  className="w-[56px] h-[56px] rounded-[14px] object-cover ring-1 ring-[#14B8A6]/45 shrink-0"
+                />
+                <div className="flex-1 min-w-0 flex flex-col gap-[12px]">
+                  <p className="text-[15px] leading-[1.5] text-[#CBD5E1]">
+                    Done. It is on your Postla calendar.
+                  </p>
+                  <div className="rounded-[12px] bg-[#090D12] border border-[#1E293B] border-s-[3px] border-s-[#14B8A6] p-[16px] flex flex-col gap-[10px]">
+                    <div className="flex items-center justify-between gap-[12px]">
+                      <span className="text-[13px] font-[600] text-[#5EEAD4]">
+                        Friday, 10:00
+                      </span>
+                      <span className="flex gap-[6px]">
+                        <img
+                          src="/icons/platforms/x.png"
+                          alt="X"
+                          width={22}
+                          height={22}
+                          className="w-[22px] h-[22px] rounded-[6px] object-contain"
+                        />
+                        <img
+                          src="/icons/platforms/linkedin.png"
+                          alt="LinkedIn"
+                          width={22}
+                          height={22}
+                          className="w-[22px] h-[22px] rounded-[6px] object-contain"
+                        />
+                      </span>
+                    </div>
+                    <p className="text-[15px] leading-[1.5] text-[#F8FAFC]">
+                      We are live! Here is what we built and why.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-[16px]">
+            <ul className="flex flex-wrap gap-[10px]">
+              {AI_AGENTS.map((agent) => (
+                <li
+                  key={agent}
+                  className="flex items-center gap-[8px] rounded-[10px] bg-[#10161F] border border-[#1E293B] px-[12px] py-[8px] text-[14px] font-[500] text-[#F8FAFC]"
+                >
+                  <McpClientIcon client={agent} size={18} />
+                  {agent}
+                </li>
+              ))}
+            </ul>
+            <p className="text-[14px] text-[#94A3B8]">
+              And any other agent that supports MCP.
+            </p>
           </div>
         </section>
 
