@@ -732,8 +732,11 @@ export class IntegrationService {
     return this._integrationRepository.disableIntegrations(org, totalChannels);
   }
 
-  async enableAllIntegrations(org: string) {
-    return this._integrationRepository.enableAllIntegrations(org);
+  async enableAllIntegrations(org: string, exceptProviders: string[] = []) {
+    return this._integrationRepository.enableAllIntegrations(
+      org,
+      exceptProviders
+    );
   }
 
   async checkForDeletedOnceAndUpdate(org: string, page: string) {

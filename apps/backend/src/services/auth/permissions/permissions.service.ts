@@ -1,5 +1,5 @@
 import { Ability, AbilityBuilder, AbilityClass } from '@casl/ability';
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -12,7 +12,11 @@ import {
   Sections,
   SubscriptionException,
 } from './permission.exception.class';
-import { isPlanLimitsEnforced } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import {
+  isMetaChannelProvider,
+  isPlanLimitsEnforced,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { isZernioProviderActive } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 dayjs.extend(utc);
 
@@ -57,6 +61,58 @@ export class PermissionsService {
     return (
       Math.max(options.channel || 0, subscription?.totalChannels || 0) - used
     );
+  }
+
+  async getMetaQuotaState(orgId: string) {
+    const subscription =
+      await this._subscriptionService.getSubscriptionByOrganizationId(orgId);
+    const tier = subscription?.subscriptionTier || 'FREE';
+    const baseLimit = (pricing[tier] || pricing.FREE).meta_channels ?? 0;
+    const extraMetaChannels = Number(subscription?.extraMetaChannels || 0);
+    const limit = tier === 'FREE' ? 0 : baseLimit + extraMetaChannels;
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    const channels = list.filter(
+      (i) => !i.disabled && isMetaChannelProvider(i.providerIdentifier)
+    );
+
+    return { tier, limit, used: channels.length, channels };
+  }
+
+  // Zernio bills every connected account, so this has to pass before anyone is
+  // sent to connect one, from the dashboard, the public API or a connect link.
+  // Reconnecting (refresh: id or internal id) a channel that already holds a
+  // slot is not limited
+  async assertZernioChannelAllowed(
+    orgId: string,
+    provider: string,
+    refresh?: string
+  ) {
+    if (!isZernioProviderActive(provider)) {
+      return;
+    }
+
+    const quota = await this.getMetaQuotaState(orgId);
+    if (quota.tier === 'FREE' && process.env.ZERNIO_ALLOW_FREE !== 'true') {
+      throw new HttpException(
+        isMetaChannelProvider(provider)
+          ? 'Instagram, Facebook, YouTube, TikTok and Google Business connections require a paid plan'
+          : 'This channel connection requires a paid plan',
+        402
+      );
+    }
+
+    if (
+      isMetaChannelProvider(provider) &&
+      quota.used >= quota.limit &&
+      !quota.channels.some(
+        (i) => !!refresh && [i.id, i.internalId].includes(refresh)
+      )
+    ) {
+      throw new HttpException(
+        `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube/TikTok/Google Business channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
+        402
+      );
+    }
   }
 
   async assertPostPlanLimits(

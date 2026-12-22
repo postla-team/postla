@@ -159,7 +159,7 @@ export class PolarProvider extends PaymentProviderAbstract {
       (!!existing && (existing.subscriptionTier as string) !== 'FREE');
     if (!hasPaidPlan) {
       throw new HttpException(
-        'Please subscribe to a paid plan first before adding extra Instagram/Facebook/YouTube channels.',
+        'Please subscribe to a paid plan first before adding extra Instagram/Facebook/YouTube/TikTok/Google Business channels.',
         400
       );
     }
@@ -167,7 +167,7 @@ export class PolarProvider extends PaymentProviderAbstract {
     const productId = this.productIds()[`META_ADDON_${period}`];
     if (!productId) {
       throw new HttpException(
-        'Extra Instagram/Facebook/YouTube channel add-on is not configured yet.',
+        'Extra Instagram/Facebook/YouTube/TikTok/Google Business channel add-on is not configured yet.',
         400
       );
     }
@@ -321,7 +321,8 @@ export class PolarProvider extends PaymentProviderAbstract {
       pricing[billing].channel!,
       billing,
       period,
-      this.cancelAt(active)
+      this.cancelAt(active),
+      extraMetaChannels
     );
     await this._subscriptionService.updateExtraMetaChannels(
       organizationId,

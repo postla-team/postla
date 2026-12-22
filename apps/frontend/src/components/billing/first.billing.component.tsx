@@ -389,11 +389,11 @@ export const useBillingFeatures = (tier: string) => {
       currentPricing.meta_channels === 0
         ? {
             key: 'billing_meta_channels_excluded',
-            defaultValue: 'Instagram, Facebook & YouTube not included',
+            defaultValue: 'Instagram, Facebook, YouTube, TikTok & Google Business not included',
           }
         : {
             key: 'billing_meta_channels_limit',
-            defaultValue: 'Up to {{count}} Instagram / Facebook / YouTube channels',
+            defaultValue: 'Up to {{count}} Instagram / Facebook / YouTube / TikTok / Google Business channels',
             params: { count: currentPricing.meta_channels },
           }
     );

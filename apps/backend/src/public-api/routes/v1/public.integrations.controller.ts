@@ -60,6 +60,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { GetOrgActivityDto } from '@gitroom/nestjs-libraries/dtos/analytics/get.org.activity.dto';
 import { ResetCreditsDto } from '@gitroom/nestjs-libraries/dtos/billing/reset.credits.dto';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
 import dayjs from 'dayjs';
 
 @ApiTags('Public API')
@@ -76,7 +77,8 @@ export class PublicIntegrationsController {
     private _adminStatsService: AdminStatsService,
     private _organizationService: OrganizationService,
     private _clippingService: ClippingService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _permissionsService: PermissionsService
   ) {}
 
   @Post('/upload')
@@ -377,6 +379,26 @@ export class PublicIntegrationsController {
       }));
   }
 
+  // Same check as the dashboard, with the { msg } error shape of this API
+  private async assertZernioChannelAllowed(
+    orgId: string,
+    provider: string,
+    refresh?: string
+  ) {
+    try {
+      await this._permissionsService.assertZernioChannelAllowed(
+        orgId,
+        provider,
+        refresh
+      );
+    } catch (err) {
+      if (err instanceof HttpException) {
+        throw new HttpException({ msg: err.message }, err.getStatus());
+      }
+      throw err;
+    }
+  }
+
   @Get('/social/:integration')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async getIntegrationUrl(
@@ -412,6 +434,12 @@ export class PublicIntegrationsController {
         400
       );
     }
+
+    await this.assertZernioChannelAllowed(
+      org.id,
+      integrationProvider.identifier,
+      refresh
+    );
 
     try {
       const { codeVerifier, state, url } =
@@ -457,6 +485,8 @@ export class PublicIntegrationsController {
     @Body() body: ConnectLinkDto
   ) {
     Sentry.metrics.count('public_api-request', 1);
+    await this.assertZernioChannelAllowed(org.id, body.integration);
+
     try {
       return await this._integrationService.createConnectLink(
         org.id,

@@ -2,11 +2,14 @@ export type PaidPlanTier = 'standard' | 'team' | 'pro' | 'ultimate';
 export type BillingPeriod = 'monthly' | 'yearly';
 export type SelectedWaitlistPlan = `${PaidPlanTier}_${BillingPeriod}`;
 
+// Every channel Zernio bills per connected account, not only the Meta ones
 export const META_CHANNEL_PROVIDERS = [
   'instagram',
   'instagram-standalone',
   'facebook',
   'youtube',
+  'tiktok-business',
+  'gmb',
 ] as const;
 
 export const isMetaChannelProvider = (identifier: string): boolean =>
@@ -146,7 +149,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 3000,
     features: [
       '7 bağlı sosyal medya kanalı',
-      'En fazla 2 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
+      'En fazla 2 Instagram / Facebook / YouTube / TikTok / Google Business kanalı (ek kanal alınabilir)',
       'Sınırsız aylık ve ileri tarihli zamanlama',
       'Dosya başına 2 GB video yükleme · 25 GB depolama (60 gün)',
       'MCP (Claude & AI ajan) bağlantısı',
@@ -172,7 +175,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 6000,
     features: [
       '15 bağlı sosyal medya kanalı',
-      'En fazla 3 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
+      'En fazla 3 Instagram / Facebook / YouTube / TikTok / Google Business kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 2 GB video yükleme · 75 GB depolama (90 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
@@ -199,7 +202,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 9000,
     features: [
       '45 bağlı sosyal medya kanalı',
-      'En fazla 5 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
+      'En fazla 5 Instagram / Facebook / YouTube / TikTok / Google Business kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 4 GB video yükleme · 150 GB depolama (120 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
@@ -227,7 +230,7 @@ export const EARLY_ACCESS_PLANS: readonly EarlyAccessPlanConfig[] = [
     yearlyTry: 18000,
     features: [
       '150 bağlı sosyal medya kanalı',
-      'En fazla 10 Instagram / Facebook / YouTube kanalı (ek kanal alınabilir)',
+      'En fazla 10 Instagram / Facebook / YouTube / TikTok / Google Business kanalı (ek kanal alınabilir)',
       'Sınırsız zamanlama ve toplu yükleme (Bulk)',
       'Dosya başına 25 GB video yükleme · 300 GB depolama (180 gün)',
       'Sınırsız ekip üyesi ve rol yönetimi',
