@@ -125,10 +125,12 @@ export class UsersController {
 
     const enforceLimits = isPlanLimitsEnforced();
     let monthlyPostsUsed = 0;
+    let purchasedMetaChannels = 0;
     try {
       const sub = await this._subscriptionService.getSubscription(
         organization.id
       );
+      purchasedMetaChannels = sub?.extraMetaChannels || 0;
       const createdAt = sub?.createdAt || organization.createdAt;
       const totalMonthPast = Math.abs(dayjs(createdAt).diff(dayjs(), 'month'));
       const checkFrom = dayjs(createdAt).add(totalMonthPast, 'month');
@@ -151,10 +153,7 @@ export class UsersController {
     ) as keyof typeof pricing;
     const baseMetaLimit =
       (pricing[resolvedTier] || pricing.FREE).meta_channels ?? 0;
-    const extraMetaChannels = !enforceLimits
-      ? 0
-      : // @ts-ignore
-        Number(organization?.subscription?.extraMetaChannels || 0);
+    const extraMetaChannels = !enforceLimits ? 0 : purchasedMetaChannels;
     const metaChannelsLimit = !enforceLimits
       ? 10000
       : resolvedTier === 'FREE'

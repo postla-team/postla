@@ -303,7 +303,7 @@ const MetaChannelAddons: FC<{
       toast.show(
         t(
           'billing_meta_addon_need_plan',
-          'Subscribe to a paid plan first to add extra Instagram/Facebook/YouTube slots.'
+          'Subscribe to a paid plan first to add extra Instagram/Facebook/YouTube/TikTok/Google Business slots.'
         ),
         'warning'
       );
@@ -333,7 +333,7 @@ const MetaChannelAddons: FC<{
         toast.show(
           t(
             'billing_meta_addon_success',
-            'Your extra Instagram, Facebook & YouTube channel slots have been activated.'
+            'Your extra Instagram, Facebook, YouTube, TikTok & Google Business channel slots have been activated.'
           ),
           'success'
         );
@@ -364,12 +364,12 @@ const MetaChannelAddons: FC<{
       <div className="flex items-start justify-between gap-[16px] mobile:flex-col">
         <div className="flex flex-col gap-[4px]">
           <div className="text-[16px] font-[600]">
-            {t('billing_meta_addon_title', 'Extra Instagram, Facebook & YouTube Channels')}
+            {t('billing_meta_addon_title', 'Extra Instagram, Facebook, YouTube, TikTok & Google Business Channels')}
           </div>
           <div className="text-[14px] text-textItemBlur">
             {t(
               'billing_meta_addon_desc',
-              'Need more Instagram, Facebook, or YouTube accounts? Choose any quantity from 1 to 100 with automatic volume discounts.'
+              'Need more Instagram, Facebook, YouTube, TikTok or Google Business accounts? Choose any quantity from 1 to 100 with automatic volume discounts.'
             )}
           </div>
         </div>
@@ -778,7 +778,7 @@ export const MainBillingComponent: FC<{
       toast.show(
         t(
           'billing_meta_addon_success',
-          'Your extra Instagram & Facebook channel slots have been activated.'
+          'Your extra Instagram, Facebook, YouTube, TikTok & Google Business channel slots have been activated.'
         ),
         'success'
       );

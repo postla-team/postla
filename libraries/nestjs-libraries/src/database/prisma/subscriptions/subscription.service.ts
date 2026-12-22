@@ -1,9 +1,14 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { pricing } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/pricing';
+import {
+  isMetaChannelProvider,
+  META_CHANNEL_PROVIDERS,
+} from '@gitroom/nestjs-libraries/database/prisma/subscriptions/plan-limits';
+import { isZernioProviderActive } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 import { SubscriptionRepository } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
-import { Organization } from '@prisma/client';
+import { Integration, Organization } from '@prisma/client';
 import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import {
@@ -137,10 +142,72 @@ export class SubscriptionService {
     );
   }
 
+  // Zernio bills every connected account: when these channels do not all fit
+  // the plan they stay disabled, and the user enables the ones to keep
+  private providersOverMetaLimit(
+    channels: { providerIdentifier: string }[],
+    limit: number
+  ): string[] {
+    const used = channels.filter((f) =>
+      isMetaChannelProvider(f.providerIdentifier)
+    ).length;
+    return used > limit
+      ? META_CHANNEL_PROVIDERS.filter((f) => isZernioProviderActive(f))
+      : [];
+  }
+
+  // Same rule for the channels already enabled: on a new subscription or a
+  // smaller limit the latest connected ones are disabled. Renewals and upgrades
+  // never disable a channel, and a lapse is left to zernioReleaseWorkflow.
+  // Never throws, it runs inside the payment webhooks. Returns the channels as
+  // they are afterwards
+  private async disableChannelsOverMetaLimit(
+    organizationId: string,
+    channels: Pick<
+      Integration,
+      'id' | 'providerIdentifier' | 'disabled' | 'createdAt'
+    >[],
+    limit: number,
+    previousLimit: number
+  ) {
+    if (!limit || (previousLimit && limit >= previousLimit)) {
+      return channels;
+    }
+
+    const enabled = channels.filter(
+      (f) => !f.disabled && isMetaChannelProvider(f.providerIdentifier)
+    );
+    const over = enabled
+      .filter((f) => isZernioProviderActive(f.providerIdentifier))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, Math.max(0, enabled.length - limit));
+
+    const disabled: string[] = [];
+    for (const channel of over) {
+      try {
+        await this._integrationService.disableChannel(
+          organizationId,
+          channel.id
+        );
+        disabled.push(channel.id);
+      } catch (err) {
+        console.error(
+          `Error disabling channel ${channel.id} over the plan limit:`,
+          err
+        );
+      }
+    }
+
+    return channels.map((f) =>
+      disabled.includes(f.id) ? { ...f, disabled: true } : f
+    );
+  }
+
   async modifySubscriptionByOrg(
     organizationId: string,
     totalChannels: number,
-    billing: 'FREE' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE'
+    billing: 'FREE' | 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE',
+    extraMetaChannels?: number
   ) {
     if (!organizationId) {
       return false;
@@ -154,8 +221,15 @@ export class SubscriptionService {
     const from = pricing[getCurrentSubscription?.subscriptionTier || 'FREE'];
     const to = pricing[billing];
 
-    const allChannels = await this._integrationService.getIntegrationsList(
-      organizationId
+    const metaLimit =
+      (to.meta_channels ?? 0) +
+      (extraMetaChannels ?? getCurrentSubscription?.extraMetaChannels ?? 0);
+    const allChannels = await this.disableChannelsOverMetaLimit(
+      organizationId,
+      await this._integrationService.getIntegrationsList(organizationId),
+      billing === 'FREE' ? 0 : metaLimit,
+      (from.meta_channels ?? 0) +
+        (getCurrentSubscription?.extraMetaChannels ?? 0)
     );
     const currentTotalChannels = allChannels.filter((f) => !f.disabled);
 
@@ -177,7 +251,10 @@ export class SubscriptionService {
       totalChannels > (getCurrentSubscription?.totalChannels || 0)
     ) {
       try {
-        await this._integrationService.enableAllIntegrations(organizationId);
+        await this._integrationService.enableAllIntegrations(
+          organizationId,
+          this.providersOverMetaLimit(allChannels, metaLimit)
+        );
       } catch (err) {
         console.error(
           'Error enabling channels after subscription change:',
@@ -237,8 +314,15 @@ export class SubscriptionService {
     const from = pricing[getCurrentSubscription?.subscriptionTier || 'FREE'];
     const to = pricing[billing];
 
-    const allChannels = await this._integrationService.getIntegrationsList(
-      getOrgByCustomerId?.id!
+    const extraMetaChannels = getCurrentSubscription?.extraMetaChannels ?? 0;
+    const metaLimit = (to.meta_channels ?? 0) + extraMetaChannels;
+    const allChannels = await this.disableChannelsOverMetaLimit(
+      getOrgByCustomerId?.id!,
+      await this._integrationService.getIntegrationsList(
+        getOrgByCustomerId?.id!
+      ),
+      billing === 'FREE' ? 0 : metaLimit,
+      (from.meta_channels ?? 0) + extraMetaChannels
     );
     const currentTotalChannels = allChannels.filter((f) => !f.disabled);
 
@@ -261,7 +345,8 @@ export class SubscriptionService {
     ) {
       try {
         await this._integrationService.enableAllIntegrations(
-          getOrgByCustomerId?.id!
+          getOrgByCustomerId?.id!,
+          this.providersOverMetaLimit(allChannels, metaLimit)
         );
       } catch (err) {
         console.error(
@@ -347,7 +432,8 @@ export class SubscriptionService {
     totalChannels: number,
     billing: 'STANDARD' | 'TEAM' | 'PRO' | 'ULTIMATE',
     period: 'MONTHLY' | 'YEARLY',
-    cancelAt: number | null
+    cancelAt: number | null,
+    extraMetaChannels?: number
   ) {
     const current = await this._subscriptionRepository.getSubscriptionByOrgId(
       organizationId
@@ -360,7 +446,8 @@ export class SubscriptionService {
       const load = await this.modifySubscriptionByOrg(
         organizationId,
         totalChannels,
-        billing
+        billing,
+        extraMetaChannels
       );
       if (!load) {
         return {};

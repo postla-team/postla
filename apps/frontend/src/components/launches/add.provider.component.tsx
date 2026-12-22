@@ -946,7 +946,7 @@ export const AddProviderComponent: FC<{
                   <span className="ms-auto text-[12px] text-textColor/75 rounded-full border border-tableBorder bg-newTableHeader px-[10px] py-[2px]">
                     {t(
                       'meta_channels_quota_badge',
-                      'Instagram / Facebook / YouTube: {{used}} / {{limit}}',
+                      'Instagram / Facebook / YouTube / TikTok / Google Business: {{used}} / {{limit}}',
                       {
                         used: user.metaChannelsUsed ?? 0,
                         limit: user.metaChannelsLimit,

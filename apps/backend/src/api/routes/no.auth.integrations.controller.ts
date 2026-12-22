@@ -28,7 +28,10 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
-import { isZernioToken } from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
+import {
+  extractZernioAccountId,
+  isZernioToken,
+} from '@gitroom/nestjs-libraries/integrations/social/zernio.client';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -347,6 +350,31 @@ export class NoAuthIntegrationsController {
       }
     }
 
+    if (
+      isZernioToken(accessToken) &&
+      !(await ioRedis.get(`skipZernioLimit:${body.state}`))
+    ) {
+      try {
+        await this._permissionsService.assertZernioChannelAllowed(
+          org.id,
+          integration,
+          String(id)
+        );
+      } catch (err) {
+        if (!(err instanceof HttpException)) {
+          throw err;
+        }
+        // Only logged, to remove it from Zernio by hand: the account id comes
+        // from the browser, so deleting it could remove another workspace's
+        console.warn(
+          `Refused a ${integration} channel of organization ${org.id}, Zernio account ${extractZernioAccountId(
+            accessToken
+          )} stays connected`
+        );
+        throw new NotEnoughScopes(err.message);
+      }
+    }
+
     const createUpdate =
       await this._integrationService.createOrUpdateIntegration(
         additionalSettings,
@@ -552,6 +580,20 @@ export class NoAuthIntegrationsController {
         'This Postiz workspace reached the channel limit of its plan, it has to be upgraded before another channel can be added',
         400
       );
+    }
+
+    const { identifier } = await this._integrationService.getConnectLink(token);
+    try {
+      await this._permissionsService.assertZernioChannelAllowed(
+        org.id,
+        identifier
+      );
+    } catch (err) {
+      // Same status as the channel limit above
+      if (err instanceof HttpException) {
+        throw new HttpException(err.message, 400);
+      }
+      throw err;
     }
 
     return this._integrationService.startConnectLink(token);

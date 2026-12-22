@@ -56,29 +56,6 @@ export class IntegrationsController {
     private _permissionsService: PermissionsService
   ) {}
 
-  private async getMetaQuotaState(org: Organization) {
-    const tier = ((org as any)?.subscription?.subscriptionTier ||
-      'FREE') as keyof typeof pricing;
-    const planPricing = pricing[tier] || pricing.FREE;
-    const baseLimit = planPricing.meta_channels ?? 0;
-    const extraMetaChannels = Number(
-      (org as any)?.subscription?.extraMetaChannels || 0
-    );
-    const limit = tier === 'FREE' ? 0 : baseLimit + extraMetaChannels;
-    const list = await this._integrationService.getIntegrationsList(org.id);
-    const used = list.filter(
-      (i) => !i.disabled && isMetaChannelProvider(i.providerIdentifier)
-    ).length;
-
-    return {
-      tier,
-      baseLimit,
-      extraMetaChannels,
-      limit,
-      used,
-    };
-  }
-
   @Post('/provider/:id/connect')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async saveProviderPage(
@@ -112,7 +89,9 @@ export class IntegrationsController {
             return false;
           }
           if (isGatedMeta) {
-            const quota = await this.getMetaQuotaState(org);
+            const quota = await this._permissionsService.getMetaQuotaState(
+              org.id
+            );
             return quota.used < quota.limit;
           }
           return true;
@@ -121,10 +100,10 @@ export class IntegrationsController {
     }
 
     if (isGatedMeta && !pending.refreshNeeded) {
-      const quota = await this.getMetaQuotaState(org);
+      const quota = await this._permissionsService.getMetaQuotaState(org.id);
       if (quota.used > quota.limit) {
         throw new HttpException(
-          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels. Upgrade your plan or add extra channel slots in Billing.`,
+          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube/TikTok/Google Business channels. Upgrade your plan or add extra channel slots in Billing.`,
           402
         );
       }
@@ -349,34 +328,12 @@ export class IntegrationsController {
       );
     }
 
-    if (
-      isZernioProviderActive(targetProvider) &&
-      process.env.ZERNIO_ALLOW_FREE !== 'true'
-    ) {
-      const tier = (org as any)?.subscription?.subscriptionTier || 'FREE';
-      if (tier === 'FREE' && !user?.isSuperAdmin) {
-        throw new HttpException(
-          isMetaChannelProvider(targetProvider)
-            ? 'Instagram, Facebook and YouTube connections require a paid plan'
-            : 'This channel connection requires a paid plan',
-          402
-        );
-      }
-    }
-
-    if (
-      isMetaChannelProvider(targetProvider) &&
-      isZernioProviderActive(targetProvider) &&
-      !refresh &&
-      !user?.isSuperAdmin
-    ) {
-      const quota = await this.getMetaQuotaState(org);
-      if (quota.used >= quota.limit) {
-        throw new HttpException(
-          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
-          402
-        );
-      }
+    if (!user?.isSuperAdmin) {
+      await this._permissionsService.assertZernioChannelAllowed(
+        org.id,
+        targetProvider,
+        refresh
+      );
     }
 
     const integrationProvider =
@@ -407,6 +364,12 @@ export class IntegrationsController {
 
       if (redirectUrl) {
         await ioRedis.set(`redirect:${state}`, redirectUrl, 'EX', 3600);
+      }
+
+      // The limit is checked again when the channel is saved, where the user
+      // is not known
+      if (user?.isSuperAdmin) {
+        await ioRedis.set(`skipZernioLimit:${state}`, '1', 'EX', 3600);
       }
 
       await ioRedis.set(`organization:${state}`, org.id, 'EX', 3600);
@@ -621,10 +584,10 @@ export class IntegrationsController {
       isZernioProviderActive(channel.providerIdentifier) &&
       !user?.isSuperAdmin
     ) {
-      const quota = await this.getMetaQuotaState(org);
+      const quota = await this._permissionsService.getMetaQuotaState(org.id);
       if (quota.used >= quota.limit) {
         throw new HttpException(
-          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
+          `You have reached your plan limit of ${quota.limit} Instagram/Facebook/YouTube/TikTok/Google Business channels (${quota.used}/${quota.limit}). Upgrade your plan or add extra channel slots in Billing.`,
           402
         );
       }

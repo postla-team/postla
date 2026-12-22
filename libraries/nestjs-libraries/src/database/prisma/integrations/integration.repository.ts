@@ -1222,10 +1222,11 @@ export class IntegrationRepository {
     }
   }
 
-  enableAllIntegrations(org: string) {
+  enableAllIntegrations(org: string, exceptProviders: string[] = []) {
     return this._integration.model.integration.updateMany({
       where: {
         organizationId: org,
+        providerIdentifier: { notIn: exceptProviders },
         disabled: true,
         deletedAt: null,
       },
