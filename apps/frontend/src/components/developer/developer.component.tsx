@@ -249,27 +249,15 @@ export const DeveloperComponent: FC = () => {
           )}
         </div>
         <div className="bg-newBgColorInner rounded-[12px] border border-newBorder overflow-hidden">
-          <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder flex items-start justify-between gap-[12px] mobile:flex-col">
-            <div>
-              <div className="text-[15px] font-[600]">
-                {t('oauth_application', 'OAuth Application')}
-              </div>
-              <div className="text-[13px] text-customColor18 mt-[2px]">
-                {t(
-                  'create_an_oauth_application',
-                  'Create an OAuth application to allow third-party integrations with Postla on behalf of your users.'
-                )}
-              </div>
+          <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
+            <div className="text-[15px] font-[600]">
+              {t('oauth_application', 'OAuth Application')}
             </div>
-            <div className="flex flex-wrap gap-[6px] shrink-0 pt-[2px]">
-              <a
-                className="cursor-pointer px-[16px] h-[36px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
-                href="https://docs.postiz.com/public-api/oauth"
-                target="_blank"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
-                {t('read_the_docs', 'Docs')}
-              </a>
+            <div className="text-[13px] text-customColor18 mt-[2px]">
+              {t(
+                'create_an_oauth_application',
+                'Create an OAuth application to allow third-party integrations with Postla on behalf of your users.'
+              )}
             </div>
           </div>
           <div className="p-[20px]">
@@ -412,27 +400,15 @@ export const DeveloperComponent: FC = () => {
       </div>
       {/* App details / edit */}
       <div className="bg-newBgColorInner rounded-[12px] border border-newBorder overflow-hidden">
-        <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder flex items-start justify-between gap-[12px] mobile:flex-col">
-          <div>
-            <div className="text-[15px] font-[600]">
-              {t('oauth_application', 'OAuth Application')}
-            </div>
-            <div className="text-[13px] text-customColor18 mt-[2px]">
-              {t(
-                'manage_your_oauth_application',
-                'Manage your OAuth application for third-party integrations.'
-              )}
-            </div>
+        <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder">
+          <div className="text-[15px] font-[600]">
+            {t('oauth_application', 'OAuth Application')}
           </div>
-          <div className="flex flex-wrap gap-[6px] shrink-0 pt-[2px]">
-            <a
-              className="cursor-pointer px-[16px] h-[36px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px]"
-              href="https://docs.postiz.com/public-api/oauth"
-              target="_blank"
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
-              {t('read_the_docs', 'Docs')}
-            </a>
+          <div className="text-[13px] text-customColor18 mt-[2px]">
+            {t(
+              'manage_your_oauth_application',
+              'Manage your OAuth application for third-party integrations.'
+            )}
           </div>
         </div>
 
